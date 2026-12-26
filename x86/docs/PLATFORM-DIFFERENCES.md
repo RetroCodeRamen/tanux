@@ -159,19 +159,19 @@ picture, menus and click targets are those of the Game Boy. Differences:
 - **Mouse and keys** are as in "Mouse and pointer" above. Desk never needs a
   mouse.
 
-### Plan: Compact mode (provisional)
+### Plan: Compact mode (0.8, provisional)
 
 Not built; recorded so the next display steps have one target (C-039,
-C-043, guide §2). The owner has not scheduled Compact tiling (guide
-rule 6).
+C-043b, guide §2). The owner scheduled Compact mode with windows for 0.8
+(2026-12-26).
 
 1. **Done:** the scaled Game Boy stopgap, above.
-2. **Compact mode later (owner request).** Same 640×480 mode 12h
+2. **Compact mode with windows (0.8).** Same 640×480 mode 12h
    surface. Desk draws the top panel (leaf, Apps, Places, System;
-   Safe, clock), the bottom panel (Desk, active app pill, `N/4`) and
-   the icon column, and gives the active app a tile beside the icon
-   column. The app gets its content area from Desk (guide rule 1)
-   through `gfx_area` (C-051), which the PC already has; today it
+   Safe, clock), the bottom panel (Desk, one button per window,
+   `N/4`) and the icon column. Each app runs in a movable window that may
+   overlap others: move, raise, focus, maximize and close. The app gets its
+   content area from Desk (guide rule 1) through `gfx_area` (C-051), which the PC already has; today it
    returns the full 160×144 canvas.
 3. **Choice in `/etc` (C-039):** provisional `/etc/screen.conf` key
    `mode=gameboy` (the stopgap) or `mode=compact`, beside today's

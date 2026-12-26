@@ -6,7 +6,7 @@
 
 ## 1. Product and design invariants
 
-GB/UNIX is a standalone, native, Unix-flavored Game Boy Color OS, not a monolithic application. Preserve G-Shell, scripts, real byte streams, independently built GBX, replaceable applications, GBUFS-editable system paths, /rom read-only factory originals, deliberate factory reset, in-cart update capability and the original GNOME-2-inspired Desk/GBUI design. The desktop is a genuine application platform, not an overlapping compositor. It can remain a priority alongside the shell. The owner explicitly rejected dropping overlays and treating /usr/bin as permanently read-only. No pre-1.0 migration, ABI stability or save preservation is required; historical tags remain immutable. Keep trusted native applications, fixed-bank ISR, stack guards and banked-service non-reentrancy. Cooperative scheduling is the transition model; safe timer-driven application preemption is a 1.0 requirement.
+GB/UNIX is a standalone, native, Unix-flavored Game Boy Color OS, not a monolithic application. Preserve G-Shell, scripts, real byte streams, independently built GBX, replaceable applications, GBUFS-editable system paths, /rom read-only factory originals, deliberate factory reset, in-cart update capability and the original GNOME-2-inspired Desk/GBUI design. The desktop is a genuine application platform, not an overlapping compositor on the Game Boy (PC windows: C-043b). It can remain a priority alongside the shell. The owner explicitly rejected dropping overlays and treating /usr/bin as permanently read-only. No pre-1.0 migration, ABI stability or save preservation is required; historical tags remain immutable. Keep trusted native applications, fixed-bank ISR, stack guards and banked-service non-reentrancy. Cooperative scheduling is the transition model; safe timer-driven application preemption is a 1.0 requirement.
 
 ### Assessment of Claude's review
 
@@ -176,7 +176,7 @@ Result template: build/tag/hash | GBC/cart/header | first boot time | normal boo
 
 ## 11. Provisional roadmap through 1.0
 
-- Preserve v0.7.4 GBUI independently; next 0.7.x architecture stabilization with V11 filesystem, exec/banks and shared SDK. Maintain GTK-like original tile toolkit (full-screen app, modal, consistent menus/title bars). Afterwards widgets, graphics-native editor, application association/registration and file management. No overlapping compositor.
+- Preserve v0.7.4 GBUI independently; next 0.7.x architecture stabilization with V11 filesystem, exec/banks and shared SDK. Maintain GTK-like original tile toolkit (full-screen app, modal, consistent menus/title bars). Afterwards widgets, graphics-native editor, application association/registration and file management. No overlapping compositor on the Game Boy.
 - Shell: quoting, variables, exit status, script/pipeline correctness and transactional redirection; native component install and restore inside GBUFS throughout.
 - 0.8 optional Dock input/storage/network transport, built on device-independent events and native APIs; standalone without Dock remains a requirement. Do not require network to program.
 - 0.9 native assembler/linker/GBX writer, editor and run/debug flow on-device. Prototype bounded structured BASIC or Lua subset, choose by measured memory/executable/interactive ergonomics. Python subset only if credible within constraints; no Forth preference. Preserve a practical native C-subset compiler as goal; native toolchain first, do not promise full standard C. Optimize/defer expanding language features rather than sacrificing standalone workflow.

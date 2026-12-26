@@ -46,14 +46,14 @@ The Game Boy pauses new features after its parity steps while the PC catches up;
 
 ## Planned direction (agreed after v0.7.1)
 
-See [design direction](DESIGN-DIRECTION.md) for the rationale, constraints and measurable acceptance gates. The 0.7.2.5 consolidation established sufficient headroom and a working input contract. The development priority now pivots decisively to the desktop and native graphical applications. Kernel improvements remain available when justified by new requirements, measurements or defects. GBUI standardizes one full-screen native application window, title/menu bars and small modal dialogs; expanded controls and developer examples grow with the desktop. No general overlapping-window compositor is planned. Alpha builds have no backward-compatibility or save-preservation requirement; see the policy below. Exact later 0.7.x maintenance numbers are provisional.
+See [design direction](DESIGN-DIRECTION.md) for the rationale, constraints and measurable acceptance gates. The 0.7.2.5 consolidation established sufficient headroom and a working input contract. The development priority now pivots decisively to the desktop and native graphical applications. Kernel improvements remain available when justified by new requirements, measurements or defects. GBUI standardizes one full-screen native application window, title/menu bars and small modal dialogs; expanded controls and developer examples grow with the desktop. The Game Boy stays full screen, with no window compositor. The PC gets a small one in its native modes ([C-043b](contract/CONTRACT.md)). Alpha builds have no backward-compatibility or save-preservation requirement; see the policy below. Exact later 0.7.x maintenance numbers are provisional.
 
 | Milestone | Scope | Status |
 |---|---|---|
 | 0.7.5 (provisional) | GBUI widget/layout expansion, editable association configuration, graphical text editor, application registration and desktop polish; physical validation. PC: Desk running with the parity table | Planned |
 | Following 0.7.x | Feature-driven whole-file/compound GBUFS transaction evaluation, native in-cart publication refinements and reset fault injection as needed; preserve editable overlays | Planned |
 | Following 0.7.x | G-Shell quoting, bounded environment/variables, exit status and incremental scripting improvements | Planned |
-| 0.8 | GB Dock and external peripherals using the shared input contract; optional hardware. PC: native-resolution Compact mode, and live floppy writes as an option on top of the save-at-shutdown mode that arrives with 0.7.4.x | Planned |
+| 0.8 | GB Dock and external peripherals using the shared input contract; optional hardware. PC: native-resolution Compact mode with movable, overlapping windows, and live floppy writes as an option on top of the save-at-shutdown mode that arrives with 0.7.4.x | Planned |
 | 0.9 | Assemble on the device: offline native SM83 assembler and GBX writer; edit, assemble and run a single-file program without a PC. PC: FAT32 hard-disk install (`C:\TanuX`) | Planned |
 | 0.10 | Link on the device: object files, linker, a small library and multi-file programs | Planned |
 | 0.11 | Scripting language: measure a lightweight Lua subset against structured BASIC on real hardware limits, then ship one small interpreter | Planned |

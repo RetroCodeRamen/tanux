@@ -767,14 +767,16 @@ Recorded by the owner session for AJ; both editions carry this text verbatim.
 - Compatibility: until 1.0 there is no backward compatibility (this contract, formats and saves may change completely). Compatibility between editions (one ABI philosophy, formats and UX grammar) is required now. Backward compatibility starts at 1.0.
 - Roadmap: the owner's 1.0 Alpha to 2.0 Beta plan (tiers 0/1/2, epics A to F, idle PC desktop plus two apps under 16 MB) guides design choices now; its epics are not scheduled until the owner requests them. The main OS fits on one boot floppy; extra programs may ship on a second floppy.
 
-#### C-043 Graphical contract and GUI guide (*Owner*)
+#### C-043b Graphical contract and GUI guide (*Owner*)
 Recorded by the owner session for AJ; both editions carry this text verbatim. (C-040 is not reused: old notes cite C-040 for C-038. C-041 is the G-Shell whole-file cat clause, renumbered from the builder C-039. C-042 is keyboard character input.)
 - `docs/contract/GUI-GUIDE.md` and the owner mockups in `docs/contract/gui/` are the graphical contract and the guide for GUI assets on every platform. The mockups show the goal, not a pixel specification.
-- Three presentations of one Desk: Game Boy mode (everything full screen between a top and a bottom bar), Compact mode (4:3; GNOME 2 style panels, the active app tiled), Desktop mode (16:9 and wider; overlapping windows, workspaces). A platform picks its mode from its display and `/etc` (C-039). A scaled Game Boy mode is a stopgap until a platform has its native mode.
+- Three presentations of one Desk: Game Boy mode (one full-screen app, no window system), Compact mode (4:3; GNOME 2 style panels, movable overlapping windows, maximize) and Desktop mode (16:9 and wider; the same window system with more room, plus workspaces). A platform picks its mode from its display and `/etc` (C-039). A scaled Game Boy mode is a stopgap until a platform has its native mode.
+- Windowing is PC-only. The Game Boy has no compositor and pays no ROM, RAM or ABI cost for it. Shared apps contain no window-management code: they draw in their content area, and the platform does the rest.
+- The PC window system stays small: move, raise, focus, maximize and close. No transparency, animation or shadows. Every window action has a keyboard path.
 - Shared language: the panel structure (leaf, Apps, Places, System on top; Desk, running apps and the page or workspace counter below), the palette tokens (cream, ink, copper, navy, borders, app accents) with platform-tuned values allowed, the mountain-lake wallpaper, the splash, label chips and pill focus cues, and no blur, ads or AI sidebars.
 - GUI apps are written once against the shared libraries, take their content area from Desk, work both full screen at 160x144 and in a tile or window, and use palette tokens rather than raw colours.
 - Shared art has one source and per-platform renditions; a change on one edition is noted for the other.
-- Compact tiling, Desktop windows, workspaces and the ALT-F1 Safe recovery overlay are directions; they are not scheduled until the owner requests them.
+- Compact mode with windows is scheduled for 0.8 (`docs/ROADMAP.md`). Desktop mode, workspaces and the ALT-F1 Safe recovery overlay are directions; they are not scheduled until the owner requests them.
 
 #### C-044 Shared limits come from the platform (*Owner*)
 Shared applications do not assume Game Boy sizes. Line length, path length and list or text buffer limits that a user can notice come from the platform: a query call or a constant that each edition's SDK header defines, never a literal 37, 38 or 160 in shared source. The Game Boy keeps its current values. The PC may use larger ones. Screen size already works this way (C-021, gb_console_size). An edition may keep a small fixed buffer where memory requires it, if the limit is named in the SDK header and documented.
@@ -844,6 +846,9 @@ OQ-8 G-Shell starts in `/home`; OQ-9 config format; OQ-10 pager names; OQ-11
 
 Newest first. Entries up to 2026-12-24 are in the archive.
 
+- 2026-12-26 (PC windowing): owner session, approved by AJ. C-043 → C-043b.
+  Compact mode has overlapping windows instead of one tiled app, scheduled for
+  0.8. Windowing is PC-only.
 - 2026-12-25 (chain merge): owner session. Joined both gap tables; no clause
   change. Closed the PC rows for `topworker` and `GB_COPY_MAX`.
 - 2026-12-25 (GBC Desk page counter and layout): C-034b → C-034c, C-051b →

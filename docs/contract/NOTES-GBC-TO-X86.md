@@ -13,6 +13,17 @@ do not read them before every step.
 
 ## Notes
 
+### 2026-12-26 — PC windowing (owner session; C-043b, GUI guide §2)
+
+Written by the owner session, not a builder. AJ decided that Compact mode has
+movable, overlapping windows instead of one tiled app. It is scheduled for 0.8,
+so 0.7.4.4 does not change. Do not build Compact tiling first.
+- Windows are PC platform code. Shared apps draw in their content area only.
+- Keep it small: move, raise, focus, maximize and close, each with a keyboard
+  path. An app that cannot use a larger area is maximized at the largest
+  whole-number scale that fits, centred.
+- The plan is in `x86/docs/PLATFORM-DIFFERENCES.md`, "Plan: Compact mode".
+
 ### 2026-12-25 — Desk's counter shows pages, and Desk follows `gfx_area` (C-034c, C-051c)
 
 **What changed on screen.** The right end of Desk's lower panel now reads

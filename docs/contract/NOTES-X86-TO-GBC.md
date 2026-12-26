@@ -15,6 +15,15 @@ do not read them before every step.
 
 ## Notes
 
+### 2026-12-26 — PC windowing (owner session; C-043b, GUI guide §2)
+
+Written by the owner session, not a builder. AJ decided that Compact mode has
+movable, overlapping windows instead of one tiled app. It is scheduled for 0.8,
+so 0.7.4.4 does not change. Do not build Compact tiling first.
+- The Game Boy stays full screen: no compositor, and no ROM, RAM or ABI cost.
+- Shared apps get no window-management code. Keep taking sizes from `gfx_area`
+  (C-051), and keep title and Close in `gbui_window` and `gbui_close` (C-022).
+
 ### 2026-12-25 — Pipes and `topworker` on the PC (C-002, C-031; no clause change)
 
 **Nothing has to change in `c_sdk/` or on the Game Boy.** `A | B` now works in

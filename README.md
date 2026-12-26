@@ -271,14 +271,14 @@ I want the Game Boy edition to feel less like a ROM that happens to have a shell
 | --- | --- |
 | 0.7.4.x | Parity: the PC catches up with 640 × 480 graphics, mouse, GBUI and **Desk on the PC**, then Paint, Files, pipes and job control, while the Game Boy pauses new features. From then on both editions move in step, with one version number that means the same thing on each. |
 | 0.7.5 | Desktop polish on both editions, Game Boy file and script utilities, shell scripting, app registration, then the PC serial console and `hwinfo`. |
-| 0.8 | Hardware control: link port, programmable IR, wireless GBC-to-GBC transfers and the optional ESP32-based GB Dock with a real keyboard. On the PC: native-resolution Compact mode and live floppy writes. |
+| 0.8 | Hardware control: link port, programmable IR, wireless GBC-to-GBC transfers and the optional ESP32-based GB Dock with a real keyboard. On the PC: native-resolution Compact mode with overlapping windows, and live floppy writes. |
 | 0.9 | **Assemble on the device:** edit, assemble and run a single-file native program on the Game Boy, offline. On the PC: a FAT32 hard-disk install. |
 | 0.10 | **Link on the device:** object files, a small library and multi-file programs. |
 | 0.11 | **A scripting language:** one small interpreter, chosen after measuring a Lua subset against structured BASIC. |
 | 0.12 | **C on the device:** a restricted C compiler built on the assembler and linker. |
 | 1.0 | Stable offline operating system and native development workflow on both editions, the optional dock, hardware validation and a compatibility review. |
 
-The [agreed design direction](docs/DESIGN-DIRECTION.md) keeps TanuX Unix-inspired, with a native core, G-Shell automation, an approachable userspace scripting language (Lua preferred; structured BASIC fallback), and genuine native assembly/C development. Desk remains an original early GNOME 2-inspired, pointer-driven desktop with intentional System → Exit to shell, full-screen apps and lightweight controls rather than a general window compositor. Phase 1 is shipped; further consolidation and the interpreter remain planned.
+The [agreed design direction](docs/DESIGN-DIRECTION.md) keeps TanuX Unix-inspired, with a native core, G-Shell automation, an approachable userspace scripting language (Lua preferred; structured BASIC fallback), and genuine native assembly/C development. Desk remains an original early GNOME 2-inspired, pointer-driven desktop with intentional System → Exit to shell, full-screen apps and lightweight controls on the Game Boy rather than a window compositor; the PC gets small overlapping windows in 0.8. Phase 1 is shipped; further consolidation and the interpreter remain planned.
 
 The planned **GB Dock** will provide external keyboard and mouse input, extra storage and network offload through the link port. Connecting a physical keyboard should reclaim the screen space used by the on-screen keyboard and free the Game Boy buttons for application shortcuts. Docked arrow keys should recall commands, with separate scrollback controls. Disconnecting the keyboard should restore handheld controls.
 
