@@ -201,8 +201,8 @@ test boots the floppy image, runs `run spawn`, and requires:
   table. The 4 KiB kernel-stack high-water mark is unmeasured
 - x87 floating-point registers are not saved on a process switch.
   Packed programs in this slice do not use the FPU
-- Kernel image size is checked at `make -C x86` by the existing
-  160-sector `kernel.bin` assert. This step did not record a size
+- `make -C x86` checks the kernel size and prints the free room; see
+  [BOOT.md](BOOT.md)
 - A background reader can still share the keyboard with G-Shell;
   terminal ownership is not in this slice
 - An exiting process still calls the global tile-console leave path

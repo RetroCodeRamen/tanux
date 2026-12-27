@@ -18,7 +18,6 @@ static uint32_t rd_files;
 static uint32_t rd_free_before;
 static uint32_t rd_free_after;
 static int rd_ready;
-static const uint8_t *rd_image;
 
 static void both_puts(const char *s)
 {
@@ -212,7 +211,6 @@ static void release_owned_pages(void)
         rd_pages[i] = 0;
     }
     rd_page_count = 0;
-    rd_image = 0;
     rd_image_bytes = 0;
     rd_files = 0;
 }
@@ -284,6 +282,19 @@ static int find_file(const char *name, struct ramdisk_dirent *out)
     return -1;
 }
 
+/* TanuX goes on without packed files. WHY may be empty. */
+static int disabled(const char *why)
+{
+    both_puts(why);
+    both_puts("ramdisk: disabled\n");
+    rd_free_after = pmm_free_count();
+    both_puts("ramdisk: pages 0\n");
+    both_puts("ramdisk: free_after ");
+    both_putu32(rd_free_after);
+    both_puts("\n");
+    return 0;
+}
+
 int ramdisk_init(void)
 {
     const volatile struct boot_ramdisk *info =
@@ -297,7 +308,6 @@ int ramdisk_init(void)
     rd_page_count = 0;
     rd_image_bytes = 0;
     rd_files = 0;
-    rd_image = 0;
     rd_free_before = pmm_free_count();
     rd_free_after = rd_free_before;
     for (i = 0; i < RAMDISK_MAX_PAGES; i++)
@@ -307,27 +317,11 @@ int ramdisk_init(void)
     both_putu32(rd_free_before);
     both_puts("\n");
 
-    if (info->magic != BOOT_RAMDISK_MAGIC) {
-        both_puts("ramdisk: missing boot info\n");
-        both_puts("ramdisk: disabled\n");
-        rd_free_after = pmm_free_count();
-        both_puts("ramdisk: pages 0\n");
-        both_puts("ramdisk: free_after ");
-        both_putu32(rd_free_after);
-        both_puts("\n");
-        return 0;
-    }
+    if (info->magic != BOOT_RAMDISK_MAGIC)
+        return disabled("ramdisk: missing boot info\n");
     if (info->status != 0 || info->phys != RAMDISK_LOAD_PHYS ||
-        info->bytes == 0 || info->bytes > RAMDISK_MAX_BYTES) {
-        both_puts("ramdisk: stage2 load failed\n");
-        both_puts("ramdisk: disabled\n");
-        rd_free_after = pmm_free_count();
-        both_puts("ramdisk: pages 0\n");
-        both_puts("ramdisk: free_after ");
-        both_putu32(rd_free_after);
-        both_puts("\n");
-        return 0;
-    }
+        info->bytes == 0 || info->bytes > RAMDISK_MAX_BYTES)
+        return disabled("ramdisk: stage2 load failed\n");
 
     src = (const uint8_t *)info->phys;
     loaded = info->bytes;
@@ -335,28 +329,12 @@ int ramdisk_init(void)
     both_putu32(loaded);
     both_puts(" bytes\n");
 
-    if (validate_image(src, loaded) != 0) {
-        both_puts("ramdisk: disabled\n");
-        rd_free_after = pmm_free_count();
-        both_puts("ramdisk: pages 0\n");
-        both_puts("ramdisk: free_after ");
-        both_putu32(rd_free_after);
-        both_puts("\n");
-        return 0;
-    }
+    if (validate_image(src, loaded) != 0)
+        return disabled("");
 
     memcpy(&hdr, src, sizeof hdr);
-    if (copy_to_pmm(src, hdr.image_bytes) != 0) {
-        both_puts("ramdisk: no pages for copy\n");
-        both_puts("ramdisk: disabled\n");
-        rd_free_after = pmm_free_count();
-        both_puts("ramdisk: pages 0\n");
-        both_puts("ramdisk: free_after ");
-        both_putu32(rd_free_after);
-        both_puts("\n");
-        return 0;
-    }
-    rd_image = (const uint8_t *)rd_pages[0];
+    if (copy_to_pmm(src, hdr.image_bytes) != 0)
+        return disabled("ramdisk: no pages for copy\n");
 
     /* Re-validate the high copy so a torn conventional image cannot stick. */
     for (i = 0; i < hdr.file_count; i++) {
@@ -382,17 +360,10 @@ int ramdisk_init(void)
             both_puts(ent.name);
             both_puts("\n");
             release_owned_pages();
-            both_puts("ramdisk: disabled\n");
-            rd_free_after = pmm_free_count();
-            both_puts("ramdisk: pages 0\n");
-            both_puts("ramdisk: free_after ");
-            both_putu32(rd_free_after);
-            both_puts("\n");
-            return 0;
+            return disabled("");
         }
     }
 
-    rd_image = (const uint8_t *)rd_pages[0];
     rd_image_bytes = hdr.image_bytes;
     rd_files = hdr.file_count;
     rd_ready = 1;

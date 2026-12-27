@@ -217,7 +217,7 @@ rule 6).
 | Pager screen | — | `gb_console_reset` clears VGA text and scrollback on each page | Need a blank 80×25 page; `gb_clear` would enter the 20×18 tile map |
 | Persistence | Immediate SRAM | Fast mode: `shutdown`, `reboot` and Ctrl+Alt+Del write the files to the boot floppy, and the next start loads them. A power cut loses the changes since then, and the next start warns. `mode=live` is accepted but works as `fast` and says so; live mode and `sync` come in 0.8. Missing `store.conf` means `fast` | A floppy is slow and has no battery RAM (C-036) |
 | Failed save | Cannot happen at power-off: SRAM is already written | The kernel prints `store: not saved:` and the reason, the machine keeps running, and `shutdown` or `reboot` prints `Shutdown denied` or `Reboot denied` with status 1 (C-055). Ctrl+Alt+Del stops too | A floppy can be full, write-protected, missing, exchanged or bad. Going on would lose the files; switching the power off still gives them up on purpose. The kernel messages are provisional |
-| Room for files | GBUFS size of the cartridge; a write fails when it is full | RAM holds 1 MiB, one saved copy 485 KiB; more shows as `the floppy is full` at shutdown | Two copies share the free floppy space, so that a failed save never damages the good one |
+| Room for files | GBUFS size of the cartridge; a write fails when it is full | RAM holds 1 MiB, one saved copy 467 KiB; more shows as `the floppy is full` at shutdown | Two copies share the free floppy space, so that a failed save never damages the good one |
 | Terminal in a pipeline | Only the foreground stage owns the terminal | The pipe itself works as on the Game Boy (`docs/STREAMS.md`), but the first stage can still read keys with the key calls and draw on the screen, as in `pg FILE \| cat` | The PC has no terminal owner yet |
 | Errors with `>` | Descriptors 1 and 2 share one route | A pipe takes both, as on the Game Boy; a file redirect takes only descriptor 1, so error messages stay on the screen | Older PC behaviour, not changed by the pipes step |
 | Timer rate | 64 Hz VBlank | 100 Hz PIT; quantum still 2 ticks | PC timer hardware |
@@ -345,7 +345,7 @@ tested. Paths without a folder are in `c_sdk/sdcc/`; `ports/grep.c` and
 | Sort, 1,536 bytes and 96 lines | `sort.c:6`, `:11` | No output, status 2 | `SORT_BYTES_MAX` 16384, `SORT_LINES_MAX` 255 (the count is 8 bits) |
 | `ls` columns, 128 names | `ls.c:21` | One name per line | `LS_MAX` 256: more than the 80 packed and 128 saved entries together |
 | `pg` input, 4,096 bytes | `x86/user/pg.c`; 2,048 in the shared `pg.c:27` | `Out of memory` | `PG_STDIN_MAX` 32768 |
-| File copy, 65,520 bytes | `filecopy.c:32` | `Copy refused`, although the PC can hold 1 MiB in RAM | `GB_COPY_MAX`, now defined as `65520u`: 1048576. One floppy save holds 485 KiB |
+| File copy, 65,520 bytes | `filecopy.c:32` | `Copy refused`, although the PC can hold 1 MiB in RAM | `GB_COPY_MAX`, now defined as `65520u`: 1048576. One floppy save holds 467 KiB |
 | File picker, 28 pages | `lib/file_picker.c:8`, `:46`, `:102` | Later files cannot be reached | `UI_PICKER_PAGES` stays 28: 252 names are enough |
 | Typed input line, 71 | kernel `syscall.c:29` | `syscall: line too long`, and the line is lost | 127, and refuse the key instead (C-008e) |
 | History, 32 lines | kernel `gshsvc.c:17` | Older commands are gone | Stays 32 (C-032) |

@@ -2,23 +2,14 @@
  * Real mode at 0x7C00: load the bounded stage2 window from a 1.44 MiB
  * floppy image, then jump to stage2. Stage2 loads the kernel and the
  * read-only ramdisk, collects E820, enables A20, and enters protected mode.
- *
- * Image layout:
- *   LBA 0          stage1, 512 bytes
- *   LBA 1-8        stage2, 8 sectors at 0x00008000
- *   LBA 9-184      kernel load window, 176 sectors at 0x00010000
- *   LBA 185        ramdisk, loaded by stage2 at 0x00040000
- *   LBA 828-835    splash stage, loaded by stage2 at 0x00006000
- *   LBA 836-883    splash RLE payload, loaded by stage2 at 0x00010000
+ * The image layout is in x86/layout.mk and docs/BOOT.md.
  */
     .code16
     .global _start
 
-    .equ STAGE2_LOAD_SEG, 0x0800
-    .equ STAGE2_LBA_START, 1
-    .equ STAGE2_SECTORS, 8
-    .equ STAGE2_ENTRY, 0x00008000
-    .equ BOOT_DRIVE_ADDR, 0x0500
+    .include "layout.inc"
+
+    .equ STAGE2_LOAD_SEG, STAGE2_PHYS >> 4
 
 _start:
     jmp     start
@@ -51,7 +42,7 @@ start:
     xorw    %ax, %ax
     movw    %ax, %ds
     movw    %ax, %ss
-    movw    $0x7C00, %sp
+    movw    $STAGE1_PHYS, %sp
     sti
     movb    %dl, boot_drive
     movb    %dl, BOOT_DRIVE_ADDR
@@ -60,11 +51,11 @@ start:
     call    print
 
     movw    $STAGE2_LOAD_SEG, load_seg
-    movw    $STAGE2_LBA_START, load_lba
+    movw    $STAGE2_LBA, load_lba
     movw    $STAGE2_SECTORS, load_count
     call    load_sectors
 
-    ljmp    $0x0000, $STAGE2_ENTRY
+    ljmp    $0x0000, $STAGE2_PHYS
 
 print:
     lodsb

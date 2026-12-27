@@ -1,4 +1,5 @@
-/* Flat 32-bit kernel loaded by the boot sector at 0x00010000. */
+/* Flat 32-bit kernel loaded by stage2. The Makefile passes KERNEL_PHYS and
+ * RAMDISK_LOAD_PHYS from x86/layout.mk. */
 ENTRY(_start)
 
 PHDRS
@@ -9,7 +10,7 @@ PHDRS
 
 SECTIONS
 {
-    . = 0x00010000;
+    . = KERNEL_PHYS;
     _kernel_start = .;
 
     .text : {
@@ -33,8 +34,8 @@ SECTIONS
     _stack_top = .;
     _kernel_end = .;
 
-    /* VGA scrollback cells live at 0x90000, outside this image. */
-    ASSERT(_kernel_end <= 0x40000, "kernel overlaps ramdisk load window")
+    /* The console scrollback is above the ramdisk, outside this image. */
+    ASSERT(_kernel_end <= RAMDISK_LOAD_PHYS, "kernel overlaps ramdisk load window")
 
     /DISCARD/ : {
         *(.comment)

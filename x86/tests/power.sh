@@ -18,12 +18,12 @@ ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 BUILD="$ROOT/build"
 IMG="$BUILD/gbunix.img"
 QEMU=${QEMU:-qemu-system-i386}
-FLAG_LBA=884
 
 if [ ! -f "$IMG" ]; then
     echo "missing image: $IMG" >&2
     exit 1
 fi
+. "$BUILD/layout.sh"
 
 if ! command -v "$QEMU" >/dev/null 2>&1; then
     echo "missing emulator: $QEMU" >&2
@@ -462,10 +462,10 @@ PY
     fi
 }
 
-# Test-only LBA 884 byte 1 = 0x5A enables QEMU PM1a / isa-debug-exit.
+# Test-only: byte 1 = 0x5A of the power flag sector enables QEMU PM1a / isa-debug-exit.
 # Shutdown cases use -no-reboot so a reset does not look like power-off.
 QEMUIMG="$BUILD/gbunix-qemu-power.img"
-python3 - "$IMG" "$QEMUIMG" "$FLAG_LBA" <<'PY'
+python3 - "$IMG" "$QEMUIMG" "$POWER_FLAG_LBA" <<'PY'
 import pathlib, sys
 src, dst, lba = sys.argv[1], sys.argv[2], int(sys.argv[3])
 data = bytearray(pathlib.Path(src).read_bytes())
@@ -482,9 +482,9 @@ run_case ksh-reboot "$IMG" "" "-no-shutdown"
 run_case gsh-relaunch "$IMG" "-no-reboot" "-no-shutdown"
 run_case gsh-history "$IMG" "-no-reboot" "-no-shutdown"
 
-# Test-only boot flag at LBA 884 disables power-off methods.
+# Test-only: byte 0 = 0xA5 of that sector disables power-off methods.
 NOPOWER="$BUILD/gbunix-nopower.img"
-python3 - "$IMG" "$NOPOWER" "$FLAG_LBA" <<'PY'
+python3 - "$IMG" "$NOPOWER" "$POWER_FLAG_LBA" <<'PY'
 import pathlib, sys
 src, dst, lba = sys.argv[1], sys.argv[2], int(sys.argv[3])
 data = bytearray(pathlib.Path(src).read_bytes())

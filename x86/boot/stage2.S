@@ -1,60 +1,39 @@
-/* TanuX PC P1c/P3a real-mode stage2, loaded at 0x8000.
- * Bounded 8-sector window. Loads the 176-sector kernel window at
- * 0x00010000 and the read-only ramdisk at 0x00040000 with INT 13h,
- * then, after the real-mode TanuX splash, collects a validated INT 15h
- * E820 map into 0x00005000, falls back to INT 12h conventional size on
- * failure, then enables A20 and enters 32-bit protected mode at
- * 0x00010000.
+/* TanuX PC real-mode stage2. Shows the splash, collects a validated INT 15h
+ * E820 map (INT 12h conventional size on failure), loads the kernel and the
+ * read-only ramdisk with INT 13h, enables A20 and enters the kernel in
+ * 32-bit protected mode.
  *
- * Memory used here, none of which overlaps:
- *   0x00000500  boot drive byte left by stage1
- *   0x00005000  boot mmap block
- *   0x00005400  ramdisk boot-info block
- *   0x00005420  APM / power boot block
- *   0x00006000  splash stage, at most 8 sectors
- *   0x00007C00  stage1 / real-mode stack top
- *   0x00008000  this stub, 8 sectors
- *   0x00010000  splash payload during the splash; later kernel, 88 KiB
- *   0x00040000  ramdisk conventional load, at most 320 KiB
+ * All places on the disk and in memory come from x86/layout.mk; docs/BOOT.md
+ * has them in a table. The Makefile passes KERNEL_LOAD_SECTORS, the sectors
+ * that kernel.bin really fills, so spare room in the kernel's window costs no
+ * time at boot.
  */
     .code16
     .global _start
 
-    .equ KERNEL_ENTRY, 0x00010000
-    .equ KERNEL_LOAD_SEG, 0x1000
-    .equ KERNEL_LBA_START, 9
-    .equ KERNEL_SECTORS, 176
-    .equ RAMDISK_LOAD_SEG, 0x4000
-    .equ RAMDISK_LBA_START, 185
-    .equ SPLASH_LOAD_SEG, 0x0600
-    .equ SPLASH_LBA_START, 828
-    .equ SPLASH_SECTORS, 8
-    .equ SPLASH_DATA_SEG, 0x1000
-    .equ SPLASH_DATA_LBA, 836
-    .equ SPLASH_DATA_SECTORS, 48
-    .equ SPLASH_ENTRY, 0x00006000
-    .equ RAMDISK_MAX_BYTES, 327680
-    .equ RAMDISK_MAX_SECTORS, 640
-    .equ RAMDISK_MAGIC, 0x31445254
-    .equ BOOT_DRIVE_ADDR, 0x0500
-    .equ RDINFO_ADDR, 0x5400
+    .include "layout.inc"
+
+    .equ KERNEL_LOAD_SEG, KERNEL_PHYS >> 4
+    .equ RAMDISK_LOAD_SEG, RAMDISK_LOAD_PHYS >> 4
+    .equ SPLASH_LOAD_SEG, SPLASH_PHYS >> 4
+    .equ SPLASH_DATA_SEG, SPLASH_DATA_PHYS >> 4
+    .equ RDINFO_ADDR, BOOT_RAMDISK_ADDR
     .equ RDINFO_MAGIC, 0x314B4452
-    .equ MMAP_ADDR, 0x5000
+    .equ MMAP_ADDR, BOOT_MMAP_ADDR
     .equ MMAP_MAGIC, 0x314D4D50
     .equ MMAP_MAX, 32
     .equ MMAP_ENTRY, 24
     .equ FLAG_E820, 1
     .equ FLAG_INT12, 2
-    .equ POWER_ADDR, 0x5420
+    .equ POWER_ADDR, BOOT_POWER_ADDR
     .equ POWER_MAGIC, 0x31525750
     .equ POWER_FLAG_APM, 1
     .equ POWER_FLAG_APM32, 2
     .equ POWER_FLAG_NOPOWER, 4
     .equ POWER_FLAG_QEMU, 8
-    .equ POWER_FLAG_LBA, 884
     .equ POWER_FLAG_BYTE, 0xA5
     .equ POWER_QEMU_BYTE, 0x5A
-    .equ POWER_SCRATCH_SEG, 0x0700
+    .equ POWER_SCRATCH_SEG, BOOT_SCRATCH_PHYS >> 4
 
 _start:
     cli
@@ -63,7 +42,7 @@ _start:
     movw    %ax, %ds
     movw    %ax, %es
     movw    %ax, %ss
-    movw    $0x7C00, %sp
+    movw    $STAGE1_PHYS, %sp
     movb    BOOT_DRIVE_ADDR, %al
     movb    %al, boot_drive
     sti
@@ -239,7 +218,7 @@ e820_ok:
 
 load_splash:
     movw    $SPLASH_LOAD_SEG, load_seg
-    movw    $SPLASH_LBA_START, load_lba
+    movw    $SPLASH_LBA, load_lba
     movw    $SPLASH_SECTORS, load_count
     call    load_sectors
     jc      splash_disk_error
@@ -265,8 +244,8 @@ run_splash:
 
 load_kernel:
     movw    $KERNEL_LOAD_SEG, load_seg
-    movw    $KERNEL_LBA_START, load_lba
-    movw    $KERNEL_SECTORS, load_count
+    movw    $KERNEL_LBA, load_lba
+    movw    $KERNEL_LOAD_SECTORS, load_count
     call    load_sectors
     jc      kernel_disk_error
     ret
@@ -285,7 +264,7 @@ load_ramdisk:
     movw    $1, rd_status
 
     movw    $RAMDISK_LOAD_SEG, load_seg
-    movw    $RAMDISK_LBA_START, load_lba
+    movw    $RAMDISK_LBA, load_lba
     movw    $1, load_count
     call    load_sectors
     jc      ramdisk_info
@@ -308,7 +287,7 @@ load_ramdisk:
     shrl    $9, %eax
     cmpw    $1, %ax
     jbe     ramdisk_loaded
-    cmpw    $RAMDISK_MAX_SECTORS, %ax
+    cmpw    $RAMDISK_SECTORS, %ax
     ja      ramdisk_too_big
 
     decw    %ax
@@ -316,7 +295,7 @@ load_ramdisk:
     movw    $RAMDISK_LOAD_SEG, %ax
     movw    %ax, load_seg
     addw    $32, load_seg          /* +512 bytes = +0x20 paragraphs */
-    movw    $RAMDISK_LBA_START+1, load_lba
+    movw    $RAMDISK_LBA+1, load_lba
     call    load_sectors
     jc      ramdisk_fail
 ramdisk_loaded:
@@ -332,12 +311,12 @@ ramdisk_info:
     xorw    %ax, %ax
     movw    %ax, %es
     movl    $RDINFO_MAGIC, RDINFO_ADDR
-    movl    $0x00040000, RDINFO_ADDR+4
+    movl    $RAMDISK_LOAD_PHYS, RDINFO_ADDR+4
     movl    rd_bytes, %eax
     movl    %eax, RDINFO_ADDR+8
     movzwl  rd_status, %eax
     movl    %eax, RDINFO_ADDR+12
-    movl    $RAMDISK_LBA_START, RDINFO_ADDR+16
+    movl    $RAMDISK_LBA, RDINFO_ADDR+16
     ret
 
 /* Load load_count sectors from load_lba to load_seg:0000.
@@ -468,7 +447,7 @@ pm_entry:
     movw    %ax, %gs
     movw    %ax, %ss
     movl    $0x0009F000, %esp
-    movl    $KERNEL_ENTRY, %eax
+    movl    $KERNEL_PHYS, %eax
     jmpl    *%eax
 
     .code16
@@ -509,5 +488,5 @@ msg_kdisk:
 msg_sdisk:
     .asciz  "splash disk error\r\n"
 splash_far:
-    .word   SPLASH_ENTRY
+    .word   SPLASH_PHYS
     .word   0x0000

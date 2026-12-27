@@ -1,10 +1,10 @@
-/* Real-mode TanuX splash stage linked at 0x6000. Makefile caps it at 8 sectors. */
+/* Real-mode TanuX splash stage. The Makefile passes SPLASH_PHYS. */
 OUTPUT_FORMAT(elf32-i386)
 ENTRY(_start)
 
 SECTIONS
 {
-    . = 0x6000;
+    . = SPLASH_PHYS;
     .text : { *(.text) *(.rodata) *(.data) }
 
     /DISCARD/ : { *(.comment) *(.note*) *(.eh_frame) }

@@ -193,8 +193,8 @@ int paging_init(void)
     /* Boot memory-map page left by stage2. */
     if (map_identity_page(page_down(BOOT_MMAP_ADDR)) != 0)
         return -1;
-    /* Real-mode power-off stub is copied to 0x6000 before the drop. */
-    if (map_identity_page(0x00006000u) != 0)
+    /* The real-mode power-off stub is copied here before the drop. */
+    if (map_identity_page(POWER_RM_STUB) != 0)
         return -1;
 
     k0 = (uint32_t)&_kernel_start;

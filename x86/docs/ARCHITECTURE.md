@@ -17,8 +17,8 @@ PID 2, parent 1, session generation, ready/running/exited/faulted state,
 and collect of unreaped status after pages are freed. P2f adds a bounded
 4-slot console descriptor table owned by that identity generation:
 stdin/stdout/stderr plus one closed slot, closed on exit or fault before
-the identity becomes a zombie. P3a raises the kernel load window to 160
-sectors, loads a read-only ramdisk through stage2, copies a validated
+the identity becomes a zombie. P3a
+loads a read-only ramdisk through stage2, copies a validated
 image above 1 MiB, and adds kernel-shell `ls` and `cat`. P3b adds the
 first public `int 0x80` syscall gate, pointer-checked ramdisk I/O, and
 a ring-3 ABI demo. P3c adds an architecture-tagged i386 executable
@@ -91,7 +91,8 @@ kernel linker script uses separate R-E and RW load segments.
 | `0x00006000` | Splash stage, at most 8 sectors; later the real-mode power-off stub |
 | `0x00007C00` | Stage1 boot sector |
 | `0x00008000` | Stage2 real-mode stub, at most 8 sectors |
-| `0x00010000` | Splash payload during the splash; later kernel text/rodata/data/BSS, IDT, queues, allocator bitmaps |
+| `0x00009000`–`0x0003FFFF` | Kernel text/rodata/data/BSS, IDT, queues, allocator bitmaps, stacks (220 KiB) |
+| `0x00010000` | Splash payload, only before the kernel is loaded |
 | `0x00040000` | Conventional ramdisk load, at most 320 KiB; later two floppy track buffers at `0x00040000` and `0x00044000` |
 | `0x00090000`–`0x0009F9FF` | VGA scrollback cells, 64,000 bytes; not PMM-owned |
 | after BSS | 16 KiB C kernel stack; P3e also keeps a 4 KiB boot TSS trap stack and one 4 KiB BSS trap stack per process slot |
@@ -103,7 +104,8 @@ kernel linker script uses separate R-E and RW load segments.
 | I/O `0x40`/`0x43` | PIT |
 | I/O `0x60`/`0x64` | PS/2 keyboard and mouse |
 
-Physical addresses above are unchanged. After P2a enables paging, the
+`x86/layout.mk` defines the boot and kernel places in this table; see
+[BOOT.md](BOOT.md). After P2a enables paging, the
 mapped ranges are identity-mapped (VA == PA). Unmapped pages fault.
 
 ## P2a paging policy
@@ -318,8 +320,8 @@ This slice implements the ramdisk and kernel-shell inspection only.
 - `x86/tools/mkramdisk.py` packs `x86/rootfs/` into a `TRD1` image with
   magic, version, file count, and fixed 32-byte directory entries
   (name up to 15 characters, offset, length, CRC32).
-- The image sits at LBA 185, immediately after the 176-sector kernel
-  window. Stage2 loads it with INT 13h to `0x00040000`, at most 320 KiB.
+- The image sits immediately after the kernel window (LBA 290). Stage2
+  loads it with INT 13h to `0x00040000`, at most 320 KiB.
 - After paging, the kernel validates magic, version, bounds, and CRC32.
   A bad image prints a clear `ramdisk:` message, disables the ramdisk,
   and still reaches the shell.
@@ -452,9 +454,9 @@ The allocator is intentionally simple.
    `0x00100000`, below the 64 MiB cap `0x04000000`, fully contained in an
    E820 type-1 usable range, and not overlapping any non-usable E820
    range.
-4. Additional reservations cover IVT/BDA, EBDA through `0x9FFFF`, VGA/ROM
-   `0xA0000`–`0xFFFFF`, the boot map block, stage1, stage2, the trampoline
-   stack page, and the full kernel including BSS and stack.
+4. Everything below 1 MiB stays reserved by rule 3: BIOS data, the boot
+   blocks, the kernel with BSS and stack, the ramdisk load window, the
+   scrollback window, and VGA/ROM.
 5. If E820 is missing or invalid, the allocator reports conventional INT
    12h size when present and hands out **no** pages. It never treats the
    QEMU `-m` size as free RAM.
@@ -477,8 +479,8 @@ splash with press any key, matching the Game Boy splash. This slice
 adds a real-mode splash stage; it does not change G-Shell, the kernel
 console, or the Game Boy splash.
 
-- Stage2 loads the splash from LBA 828 and the packed artwork from
-  LBA 836 before E820, kernel load, or protected mode.
+- Stage2 loads the splash from LBA 9 and the packed artwork from
+  LBA 17 before E820, kernel load, or protected mode.
 - The splash uses BIOS INT 10h mode 13h, a palette built from the
   cream, copper and navy tokens in `x86/kernel/palette.h`, and the one
   shared logo `docs/assets/tanux-logo.png` (ring, wordmark and
@@ -579,11 +581,11 @@ gbtop still draws the same 20×18 cells; the hardware cursor stays
 hidden while that tile map is on. The live text console restores the
 BIOS cursor-start scanline. `SCROLL` is painted over columns 74–79 of
 the last look-back row. Runtime kernel BSS still sits after the loaded
-kernel image; the 80 KiB floppy load window is unchanged because BSS
+kernel image; it takes no floppy space because BSS
 is zeroed at entry, not stored in `kernel.bin`. `vga_init` clears the
-scrollback window because it is not kernel BSS. The linker still
-asserts `_kernel_end <= 0x40000`. This step did not record a measured
-`_kernel_end` remainder. The scrollback window assumes conventional
+scrollback window because it is not kernel BSS. The linker
+asserts `_kernel_end <= 0x40000`, and the build prints how much memory
+is left below that limit. The scrollback window assumes conventional
 RAM through `0x0009F9FF`. QEMU is not ThinkPad validation.
 
 ## Next hardware, not in this checkpoint

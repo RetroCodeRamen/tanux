@@ -1,21 +1,17 @@
-/* TanuX PC P3g real-mode boot splash, loaded by stage2 at 0x6000.
- * VGA mode 13h, branded palette, RLE artwork at 0x00010000, wait for
+/* TanuX PC P3g real-mode boot splash, called by stage2.
+ * VGA mode 13h, branded palette, RLE artwork at SPLASH_DATA_PHYS, wait for
  * INT 16h or a COM1 byte, restore mode 03h, then far-return to stage2.
  *
  * DS stays 0 for this stub's labels. Payload fields are read through ES
- * or with DS temporarily set to 0x1000 while ES points at the destination.
- *
- * Memory used here:
- *   0x00006000  this stub, at most 8 sectors
- *   0x00007C00  real-mode stack top
- *   0x00008000  stage2
- *   0x00010000  splash payload, overwritten later by the kernel
- *   0x000A0000  mode 13h framebuffer
+ * or with DS temporarily set to DATA_SEG while ES points at the destination.
+ * The kernel is loaded over the artwork later. Places: x86/layout.mk.
  */
     .code16
     .global _start
 
-    .equ DATA_SEG, 0x1000
+    .include "layout.inc"
+
+    .equ DATA_SEG, SPLASH_DATA_PHYS >> 4
     .equ MAGIC_TXS1, 0x31535854
     .equ FB_SEG, 0xA000
     .equ COM1, 0x3F8

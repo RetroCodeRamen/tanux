@@ -248,7 +248,7 @@ changed, added or removed.
 Overlay names are at most 11 characters.
 Packed names may be 15 characters.
 Overlay limit: 128 entries and 1 MiB. The floppy
-holds 485 KiB of them.
+holds 467 KiB of them.
 Packed image limit: 80 names and 320 KiB.
 ls / prints only the folders and the three factory
 text files. ls /usr/bin lists the programs. Run one
@@ -404,7 +404,7 @@ store: the last saved copy is kept
 Your files are still in RAM. Put it right and type
 shutdown again. The reasons:
 the floppy is full; delete some files
-  The floppy holds 485 KiB of changed files.
+  The floppy holds 467 KiB of changed files.
 the floppy is write-protected
   Close the tab in the corner of the disk.
 there is no floppy in the drive
@@ -421,6 +421,14 @@ which takes a second or two. If that fails you see
 store: changes stay in RAM: and the reason.
 If a saved copy is damaged, the start says so and
 loads the other one, if that is whole.
+Until version 1.0 a new TanuX version may not read
+the files that an older one saved. Then you see
+store: the saved files are from another TanuX
+version and were not loaded
+Your next save replaces them. Builds from before
+the larger kernel area (2026-12-25) are such older
+versions. Writing a new image to the floppy erases
+the saved files.
 
 9. G-Shell built-ins
 help      works; prints the Game Boy help text
@@ -659,7 +667,7 @@ Pre-1.0 experimental PC image.
 QEMU is not ThinkPad validation.
 32 MiB QEMU RAM is the current goal.
 Files are saved only at a clean shutdown or reboot,
-at most 485 KiB. A power cut loses newer changes.
+at most 467 KiB. A power cut loses newer changes.
 A pipeline has at most two commands.
 One mapped user program at a time.
 The PIT switches among runnable programs.

@@ -6,8 +6,8 @@ The logo source is the one shared asset, docs/assets/tanux-logo.png
 palette-token table, x86/kernel/palette.h (`TX_RGB_` lines). The
 packed blob is documented in x86/docs/BOOT.md. Pixels are indexed with
 a 16-entry splash palette built from the cream, copper and navy tokens
-and stored with simple count/color RLE. The on-disk payload must stay
-within 24 KiB.
+and stored with simple count/color RLE. The Makefile checks that the
+payload fits its place in x86/layout.mk.
 
 Rendition (GUI-GUIDE section 3, Splash; owner answer OQ-12,
 2026-12-24): cream field, navy (mountain) ring and wordmark, copper
@@ -32,7 +32,6 @@ except ImportError as exc:  # pragma: no cover - build environment check
 MAGIC = 0x31535854  # TXS1
 WIDTH = 320
 HEIGHT = 200
-MAX_BYTES = 24 * 1024
 HEADER_BYTES = 16
 PALETTE_ENTRIES = 16
 
@@ -252,10 +251,6 @@ def pack(src_path, tokens_path):
     if len(header) != HEADER_BYTES:
         raise SystemExit("splash header size mismatch")
     blob = header + palette_bytes + rle
-    if len(blob) > MAX_BYTES:
-        raise SystemExit(
-            "splash payload %d exceeds %d bytes" % (len(blob), MAX_BYTES)
-        )
     pad = (512 - (len(blob) % 512)) % 512
     return blob + bytes(pad), img
 

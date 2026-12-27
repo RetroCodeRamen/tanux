@@ -18,7 +18,7 @@ OBJCOPY  ?= objcopy
 READELF  ?= readelf
 
 # The kernel uses no SSE, so 4-byte stack alignment is enough. The default
-# of 16 pads every call and costs kilobytes of the kernel load window.
+# of 16 pads every call and costs kilobytes of kernel space.
 ifeq ($(CC),clang)
 CC_TARGET := -target i386-unknown-none-elf
 CC_STACK  := -mstack-alignment=4
@@ -29,11 +29,17 @@ endif
 
 CFLAGS   := $(CC_TARGET) $(CC_STACK) -march=i386 -std=gnu11 -ffreestanding -fno-pie -fno-pic \
             -fno-stack-protector -fno-asynchronous-unwind-tables -fno-unwind-tables \
-            -fno-builtin -fno-common -Wall -Wextra -Werror -Os -I$(ROOT)/kernel
-ASFLAGS  := --32
+            -fno-builtin -fno-common -Wall -Wextra -Werror -Os -I$(ROOT)/kernel -I$(BUILD)
+ASFLAGS  := --32 -I$(BUILD)
 LDFLAGS  := -m elf_i386 -nostdlib --build-id=none -z noexecstack
 
-KERNEL_HDRS := $(ROOT)/kernel/io.h $(ROOT)/kernel/serial.h $(ROOT)/kernel/vga.h \
+# A file whose check fails is removed, so the next make cannot use it.
+.DELETE_ON_ERROR:
+
+# Disk and memory layout, defined once for boot code, kernel and tests.
+include $(ROOT)/layout.mk
+
+KERNEL_HDRS := $(BUILD)/layout.h $(ROOT)/kernel/io.h $(ROOT)/kernel/serial.h $(ROOT)/kernel/vga.h \
                $(ROOT)/kernel/cpu.h $(ROOT)/kernel/gdt.h $(ROOT)/kernel/idt.h \
                $(ROOT)/kernel/pic.h $(ROOT)/kernel/pit.h $(ROOT)/kernel/kbd.h \
                $(ROOT)/kernel/mmap.h $(ROOT)/kernel/pmm.h $(ROOT)/kernel/paging.h \
@@ -64,23 +70,12 @@ KERNEL_OBJS := $(BUILD)/entry.o $(BUILD)/isr.o $(BUILD)/user_probe_asm.o \
                $(BUILD)/mouse.o $(BUILD)/event.o \
                $(BUILD)/fdc.o $(BUILD)/save.o $(BUILD)/pipe.o
 
-STAGE2_SECTORS := 8
-KERNEL_SECTORS := 176
-KERNEL_LBA := 9
-RAMDISK_LBA := 185
-RAMDISK_MAX_BYTES := 327680
-SPLASH_LBA := 828
-SPLASH_SECTORS := 8
-SPLASH_DATA_LBA := 836
-SPLASH_DATA_SECTORS := 48
-SPLASH_DATA_MAX := 24576
-
 USER_CFLAGS := $(CC_TARGET) -march=i386 -std=gnu11 -ffreestanding -fno-pie -fno-pic \
                -fno-stack-protector -fno-asynchronous-unwind-tables -fno-unwind-tables \
                -fno-builtin -fno-common -Wall -Wextra -Werror -Os \
                -ffunction-sections -fdata-sections
 # Drop unused SDK functions so FILE stdio stays inside the 320 KiB
-# ramdisk window that ends where VGA scrollback starts at 0x00090000.
+# ramdisk window, which ends where the VGA scrollback starts.
 USER_LDFLAGS := -m elf_i386 -nostdlib --build-id=none -z noexecstack --gc-sections
 
 CSDK         := $(abspath $(ROOT)/../c_sdk)
@@ -197,7 +192,7 @@ QEMU_SNAPSHOT := $(BUILD)/qemu-snapshot
 override QEMU := $(QEMU_SNAPSHOT)
 export QEMU QEMU_REAL
 
-.PHONY: persist-test all image kernel boot stage2 splash ramdisk user sdk check-toolchain test smoke memory userprobe userreturn userctx userident userfd ramdisk-test syscall-test loader-test sdkapps-test spawn-test gsh-test splash-test dirs-test textapps-test writefs-test power-test scrollback-test pager-test manual-test sched-test jobs-test pipes-test keys-test cli-test etc-test display-test input-test store-test console-test palette-test canvas-test mouse-test gbui-test desk-test files-test paint-test abi-test hwtest-test clean
+.PHONY: layout-test persist-test all image kernel boot stage2 splash ramdisk user sdk check-toolchain test smoke memory userprobe userreturn userctx userident userfd ramdisk-test syscall-test loader-test sdkapps-test spawn-test gsh-test splash-test dirs-test textapps-test writefs-test power-test scrollback-test pager-test manual-test sched-test jobs-test pipes-test keys-test cli-test etc-test display-test input-test store-test console-test palette-test canvas-test mouse-test gbui-test desk-test files-test paint-test abi-test hwtest-test clean
 
 all: image
 
@@ -215,7 +210,16 @@ check-toolchain: | $(BUILD)
 	@test -n "$(CC)" || { echo "no i386 C compiler selected"; exit 1; }
 	@echo "using CC=$(CC) $(CC_TARGET)"
 
-$(BUILD)/boot.o: $(ROOT)/boot/boot.S | $(BUILD)
+$(BUILD)/layout.h: $(ROOT)/layout.mk $(ROOT)/Makefile | $(BUILD)
+	@printf '#define %s %su\n' $(foreach n,$(LAYOUT_NAMES),$(n) $($(n))) > $@
+
+$(BUILD)/layout.inc: $(ROOT)/layout.mk $(ROOT)/Makefile | $(BUILD)
+	@printf '.equ %s, %s\n' $(foreach n,$(LAYOUT_NAMES),$(n) $($(n))) > $@
+
+$(BUILD)/layout.sh: $(ROOT)/layout.mk $(ROOT)/Makefile | $(BUILD)
+	@printf '%s=%s\n' $(foreach n,$(LAYOUT_NAMES),$(n) $($(n))) > $@
+
+$(BUILD)/boot.o: $(ROOT)/boot/boot.S $(BUILD)/layout.inc | $(BUILD)
 	$(AS) $(ASFLAGS) -o $@ $<
 
 $(BUILD)/boot.elf: $(BUILD)/boot.o $(ROOT)/boot/linker.ld
@@ -226,22 +230,23 @@ $(BUILD)/boot.bin: $(BUILD)/boot.elf
 	@test $$(wc -c < $@) -eq 512 || { echo "boot sector is not 512 bytes"; exit 1; }
 	@python3 -c "import pathlib; b=pathlib.Path('$@').read_bytes(); assert b[510]==0x55 and b[511]==0xAA, 'missing boot signature'"
 
-$(BUILD)/stage2.o: $(ROOT)/boot/stage2.S | $(BUILD)
-	$(AS) $(ASFLAGS) -o $@ $<
+# Stage2 reads the sectors that kernel.bin fills, not its whole window.
+$(BUILD)/stage2.o: $(ROOT)/boot/stage2.S $(BUILD)/layout.inc $(BUILD)/kernel.bin | $(BUILD)
+	$(AS) $(ASFLAGS) --defsym KERNEL_LOAD_SECTORS=$$(( ($$(wc -c < $(BUILD)/kernel.bin) + 511) / 512 )) -o $@ $<
 
 $(BUILD)/stage2.elf: $(BUILD)/stage2.o $(ROOT)/boot/stage2.ld
-	$(LD) $(LDFLAGS) -T $(ROOT)/boot/stage2.ld -o $@ $<
+	$(LD) $(LDFLAGS) --defsym STAGE2_PHYS=$(STAGE2_PHYS) -T $(ROOT)/boot/stage2.ld -o $@ $<
 
 $(BUILD)/stage2.bin: $(BUILD)/stage2.elf
 	$(OBJCOPY) -O binary $< $@
 	@python3 -c "import pathlib; n=pathlib.Path('$@').stat().st_size; assert 0<n<=$(STAGE2_SECTORS)*512, f'stage2 {n} exceeds $(STAGE2_SECTORS)-sector window'"
 	@python3 -c "import pathlib; p=pathlib.Path('$@'); b=p.read_bytes(); p.write_bytes(b + bytes($(STAGE2_SECTORS)*512 - len(b)))"
 
-$(BUILD)/splash.o: $(ROOT)/boot/splash.S | $(BUILD)
+$(BUILD)/splash.o: $(ROOT)/boot/splash.S $(BUILD)/layout.inc | $(BUILD)
 	$(AS) $(ASFLAGS) -o $@ $<
 
 $(BUILD)/splash.elf: $(BUILD)/splash.o $(ROOT)/boot/splash.ld
-	$(LD) $(LDFLAGS) -T $(ROOT)/boot/splash.ld -o $@ $<
+	$(LD) $(LDFLAGS) --defsym SPLASH_PHYS=$(SPLASH_PHYS) -T $(ROOT)/boot/splash.ld -o $@ $<
 
 $(BUILD)/splash.bin: $(BUILD)/splash.elf
 	$(OBJCOPY) -O binary $< $@
@@ -253,9 +258,9 @@ $(BUILD)/splash.bin: $(BUILD)/splash.elf
 SPLASH_LOGO := $(abspath $(ROOT)/../docs/assets/tanux-logo.png)
 SPLASH_TOKENS := $(ROOT)/kernel/palette.h
 
-$(BUILD)/splash.dat: $(ROOT)/tools/mksplash.py $(SPLASH_LOGO) $(SPLASH_TOKENS) | $(BUILD)
+$(BUILD)/splash.dat: $(ROOT)/tools/mksplash.py $(SPLASH_LOGO) $(SPLASH_TOKENS) $(BUILD)/layout.sh | $(BUILD)
 	python3 $(ROOT)/tools/mksplash.py --logo $(SPLASH_LOGO) --tokens $(SPLASH_TOKENS) --out $@
-	@python3 -c "import pathlib; n=pathlib.Path('$@').stat().st_size; assert 0<n<=$(SPLASH_DATA_MAX), f'splash data {n} exceeds $(SPLASH_DATA_MAX) bytes'; assert n%512==0, 'splash data is not sector-aligned'; assert n<=$(SPLASH_DATA_SECTORS)*512, 'splash data exceeds reserved LBA window'"
+	@python3 -c "import pathlib; n=pathlib.Path('$@').stat().st_size; assert 0<n<=$(SPLASH_DATA_SECTORS)*512, f'splash data {n} exceeds its $(SPLASH_DATA_SECTORS) sectors'; assert n%512==0, 'splash data is not sector-aligned'"
 	@python3 -c "import pathlib; p=pathlib.Path('$@'); b=p.read_bytes(); p.write_bytes(b + bytes($(SPLASH_DATA_SECTORS)*512 - len(b)))"
 
 $(BUILD)/entry.o: $(ROOT)/kernel/entry.S | $(BUILD)
@@ -283,9 +288,9 @@ $(BUILD)/font8.h: $(ROOT)/tools/mkfont.py $(SHARED_FONT) | $(BUILD)
 $(BUILD)/canvas.o: $(ROOT)/kernel/canvas.c $(KERNEL_HDRS) $(BUILD)/font8.h | $(BUILD)
 	$(CC) $(CFLAGS) -I$(BUILD) -c $< -o $@
 
-# Kernel C files compile with -Os so kernel.bin stays inside the
-# KERNEL_SECTORS load window. These rules remain so a later CFLAGS change
-# cannot silently grow those objects back to -O2.
+# Kernel C files compile with -Os to save kernel space and boot time. These
+# rules remain so a later CFLAGS change cannot silently grow those objects
+# back to -O2.
 $(BUILD)/user_ctx.o: $(ROOT)/kernel/user_ctx.c $(KERNEL_HDRS) | $(BUILD)
 	$(CC) $(filter-out -O2 -Os,$(CFLAGS)) -Os -c $< -o $@
 
@@ -313,7 +318,7 @@ $(BUILD)/power.o: $(ROOT)/kernel/power.c $(KERNEL_HDRS) | $(BUILD)
 $(BUILD)/sched.o: $(ROOT)/kernel/sched.c $(KERNEL_HDRS) | $(BUILD)
 	$(CC) $(filter-out -O2 -Os,$(CFLAGS)) -Os -c $< -o $@
 
-$(BUILD)/power_rm.o: $(ROOT)/kernel/power_rm.S | $(BUILD)
+$(BUILD)/power_rm.o: $(ROOT)/kernel/power_rm.S $(BUILD)/layout.inc | $(BUILD)
 	$(AS) $(ASFLAGS) -o $@ $<
 
 $(BUILD)/sched_switch.o: $(ROOT)/kernel/sched_switch.S | $(BUILD)
@@ -820,13 +825,16 @@ $(BUILD)/orphan.bin: $(BUILD)/orphan.elf
 	$(OBJCOPY) -O binary $< $@
 
 $(BUILD)/kernel.elf: $(KERNEL_OBJS) $(ROOT)/kernel/linker.ld
-	$(LD) $(LDFLAGS) -T $(ROOT)/kernel/linker.ld -o $@ $(KERNEL_OBJS)
+	$(LD) $(LDFLAGS) --defsym KERNEL_PHYS=$(KERNEL_PHYS) --defsym RAMDISK_LOAD_PHYS=$(RAMDISK_LOAD_PHYS) -T $(ROOT)/kernel/linker.ld -o $@ $(KERNEL_OBJS)
 	@$(READELF) -h $@ | grep -q 'Class:.*ELF32' || { echo "kernel is not ELF32"; exit 1; }
 	@$(READELF) -h $@ | grep -q 'Machine:.*Intel 80386' || { echo "kernel is not i386"; exit 1; }
 
-$(BUILD)/kernel.bin: $(BUILD)/kernel.elf
+MKIMAGE := $(ROOT)/tools/mkimage.py
+
+# Prints the free bytes on the disk and in memory; fails below 4 KiB.
+$(BUILD)/kernel.bin: $(BUILD)/kernel.elf $(BUILD)/layout.sh $(MKIMAGE)
 	$(OBJCOPY) -O binary $< $@
-	@python3 -c "import pathlib; n=pathlib.Path('$@').stat().st_size; m=$(KERNEL_SECTORS)*512; assert n<=m, f'kernel {n} exceeds $(KERNEL_SECTORS)-sector load window'; print(f'MEASURE: kernel.bin {n} B of {m} B ({m-n} B free)')"
+	@$(READELF) -sW $< | python3 $(MKIMAGE) kernel $(BUILD)/layout.sh $@
 
 $(BUILD)/rootfs/hello: $(ROOT)/tools/packgbx.py $(BUILD)/hello.elf $(BUILD)/hello.bin | $(BUILD)
 	mkdir -p $(BUILD)/rootfs
@@ -1025,15 +1033,11 @@ $(BUILD)/ramdisk.img: $(ROOT)/tools/mkramdisk.py $(ROOT)/tools/packgbx.py \
 	python3 $(ROOT)/tools/mkramdisk.py --rootfs $(BUILD)/rootfs --out $@
 	@python3 -c "import pathlib; n=pathlib.Path('$@').stat().st_size; assert 0<n<=$(RAMDISK_MAX_BYTES), f'ramdisk {n} exceeds $(RAMDISK_MAX_BYTES) bytes'; assert n%512==0, 'ramdisk is not sector-aligned'"
 
-image: check-toolchain $(QEMU_SNAPSHOT) $(BUILD)/boot.bin $(BUILD)/stage2.bin $(BUILD)/kernel.bin $(BUILD)/ramdisk.img $(BUILD)/splash.bin $(BUILD)/splash.dat
-	python3 -c "import pathlib; p=pathlib.Path('$(BUILD)/gbunix.img'); p.write_bytes(bytes(512*2880))"
-	dd if=$(BUILD)/boot.bin of=$(BUILD)/gbunix.img conv=notrunc status=none
-	dd if=$(BUILD)/stage2.bin of=$(BUILD)/gbunix.img seek=1 conv=notrunc status=none
-	dd if=$(BUILD)/kernel.bin of=$(BUILD)/gbunix.img seek=$(KERNEL_LBA) conv=notrunc status=none
-	dd if=$(BUILD)/ramdisk.img of=$(BUILD)/gbunix.img seek=$(RAMDISK_LBA) conv=notrunc status=none
-	dd if=$(BUILD)/splash.bin of=$(BUILD)/gbunix.img seek=$(SPLASH_LBA) conv=notrunc status=none
-	dd if=$(BUILD)/splash.dat of=$(BUILD)/gbunix.img seek=$(SPLASH_DATA_LBA) conv=notrunc status=none
-	@python3 -c "import pathlib; p=pathlib.Path('$(BUILD)/gbunix.img'); b=p.read_bytes(); assert len(b)==512*2880; assert b[510]==0x55 and b[511]==0xAA; k=pathlib.Path('$(BUILD)/kernel.bin').read_bytes(); s=pathlib.Path('$(BUILD)/stage2.bin').read_bytes(); r=pathlib.Path('$(BUILD)/ramdisk.img').read_bytes(); sp=pathlib.Path('$(BUILD)/splash.bin').read_bytes(); sd=pathlib.Path('$(BUILD)/splash.dat').read_bytes(); assert b[512:512+len(s)]==s; assert b[$(KERNEL_LBA)*512:$(KERNEL_LBA)*512+len(k)]==k; assert b[$(RAMDISK_LBA)*512:$(RAMDISK_LBA)*512+len(r)]==r; assert b[$(SPLASH_LBA)*512:$(SPLASH_LBA)*512+len(sp)]==sp; assert b[$(SPLASH_DATA_LBA)*512:$(SPLASH_DATA_LBA)*512+len(sd)]==sd; assert $(KERNEL_LBA)==1+$(STAGE2_SECTORS); assert $(RAMDISK_LBA)==$(KERNEL_LBA)+$(KERNEL_SECTORS); assert $(SPLASH_DATA_LBA)==$(SPLASH_LBA)+$(SPLASH_SECTORS); assert $(STAGE2_SECTORS)<=8; assert $(KERNEL_SECTORS)<=176; assert len(s)==$(STAGE2_SECTORS)*512; assert len(sp)==$(SPLASH_SECTORS)*512; assert len(sd)==$(SPLASH_DATA_SECTORS)*512; assert $(RAMDISK_LBA)+($(RAMDISK_MAX_BYTES)//512)<=$(SPLASH_LBA)"
+image: check-toolchain $(QEMU_SNAPSHOT) $(BUILD)/gbunix.img
+
+# Written only when a part changed, so test targets can run side by side.
+$(BUILD)/gbunix.img: $(MKIMAGE) $(BUILD)/layout.sh $(BUILD)/boot.bin $(BUILD)/stage2.bin $(BUILD)/kernel.bin $(BUILD)/ramdisk.img $(BUILD)/splash.bin $(BUILD)/splash.dat
+	python3 $(MKIMAGE) image $(BUILD)/layout.sh $(BUILD) $@
 	@python3 -c "import hashlib,json,pathlib; b=pathlib.Path('$(BUILD)/gbunix.img').read_bytes(); pathlib.Path('$(BUILD)/IMAGE-MANIFEST.json').write_text(json.dumps({'version':'$(TANUX_VERSION)','milestone':'$(TANUX_MILESTONE)','image':'gbunix.img','bytes':len(b),'sha256':hashlib.sha256(b).hexdigest()},indent=2)+'\\n')"
 	@echo "built $(BUILD)/gbunix.img"
 
@@ -1135,6 +1139,9 @@ input-test: image
 store-test: image
 	sh $(ROOT)/tests/store.sh
 
+layout-test: image
+	sh $(ROOT)/tests/layout.sh
+
 persist-test: image
 	sh $(ROOT)/tests/persist.sh
 
@@ -1168,7 +1175,7 @@ abi-test: check-toolchain $(BUILD)/gfxshim.elf $(CSDK_WAIT_ELFS)
 hwtest-test: image
 	sh $(ROOT)/tests/hwtest.sh
 
-test: files-test paint-test persist-test desk-test gbui-test mouse-test smoke memory userprobe userreturn userctx userident userfd ramdisk-test syscall-test loader-test sdkapps-test spawn-test gsh-test splash-test dirs-test textapps-test writefs-test power-test scrollback-test pager-test manual-test sched-test jobs-test pipes-test keys-test cli-test etc-test display-test input-test store-test console-test palette-test canvas-test abi-test hwtest-test
+test: layout-test files-test paint-test persist-test desk-test gbui-test mouse-test smoke memory userprobe userreturn userctx userident userfd ramdisk-test syscall-test loader-test sdkapps-test spawn-test gsh-test splash-test dirs-test textapps-test writefs-test power-test scrollback-test pager-test manual-test sched-test jobs-test pipes-test keys-test cli-test etc-test display-test input-test store-test console-test palette-test canvas-test abi-test hwtest-test
 
 clean:
 	rm -rf $(BUILD)

@@ -7,60 +7,14 @@
 #define PMM_BITMAP_BYTES  ((PMM_MAX_PAGES + 7u) / 8u)
 #define PMM_FIRST_PAGE    (PMM_MIN_PHYS / PMM_PAGE_SIZE)
 
-extern char _kernel_start;
-extern char _kernel_end;
+/* Only memory from PMM_MIN_PHYS (1 MiB) up is managed. So the kernel, the
+ * boot blocks, the BIOS areas and the VGA window are never handed out. */
 
 static uint8_t managed_bits[PMM_BITMAP_BYTES];
 static uint8_t allocated_bits[PMM_BITMAP_BYTES];
 static uint32_t free_pages;
 static uint32_t alloc_hint;
 static int pmm_ready;
-
-static uint32_t kernel_start_addr(void)
-{
-    return (uint32_t)&_kernel_start;
-}
-
-static uint32_t kernel_end_addr(void)
-{
-    return (uint32_t)&_kernel_end;
-}
-
-static int range_overlap(uint32_t a0, uint32_t a1, uint32_t b0, uint32_t b1)
-{
-    return a0 < b1 && b0 < a1;
-}
-
-static int reserved_overlap(uint32_t page_base)
-{
-    uint32_t page_end = page_base + PMM_PAGE_SIZE;
-    uint32_t k0 = kernel_start_addr();
-    uint32_t k1 = kernel_end_addr();
-
-    if (range_overlap(page_base, page_end, 0x00000000u, 0x00001000u))
-        return 1;
-    /* All conventional memory, including the EBDA regardless of its
-     * address, is excluded by PMM_MIN_PHYS. Do not dereference the BDA. */
-    if (page_base < PMM_MIN_PHYS)
-        return 1;
-    if (range_overlap(page_base, page_end, 0x000A0000u, 0x00100000u))
-        return 1;
-    if (range_overlap(page_base, page_end, BOOT_MMAP_ADDR,
-                      BOOT_MMAP_ADDR + BOOT_MMAP_HDR +
-                          BOOT_MMAP_MAX * BOOT_MMAP_ENTRY))
-        return 1;
-    if (range_overlap(page_base, page_end, 0x00007C00u, 0x00007E00u))
-        return 1;
-    if (range_overlap(page_base, page_end, 0x00008000u, 0x00009000u))
-        return 1;
-    if (range_overlap(page_base, page_end, 0x0009F000u, 0x000A0000u))
-        return 1;
-    if (k1 < k0)
-        return 1;
-    if (range_overlap(page_base, page_end, k0, k1))
-        return 1;
-    return 0;
-}
 
 static int bit_get(const uint8_t *bits, uint32_t index)
 {
@@ -115,8 +69,6 @@ int pmm_init(void)
         uint32_t addr = i * PMM_PAGE_SIZE;
 
         if (!mmap_page_usable(entries, count, addr))
-            continue;
-        if (reserved_overlap(addr))
             continue;
         bit_set(managed_bits, i);
         free_pages++;
@@ -203,13 +155,7 @@ int pmm_free(void *page)
 
 static int addr_is_reserved_example(uint32_t addr)
 {
-    if (addr < PMM_MIN_PHYS)
-        return 1;
-    if (addr >= PMM_MAX_PHYS)
-        return 1;
-    if (reserved_overlap(addr & ~(PMM_PAGE_SIZE - 1u)))
-        return 1;
-    return 0;
+    return addr < PMM_MIN_PHYS || addr >= PMM_MAX_PHYS;
 }
 
 int pmm_selftest(void)

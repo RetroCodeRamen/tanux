@@ -1,18 +1,17 @@
 #ifndef TANUX_RAMDISK_H
 #define TANUX_RAMDISK_H
 
+#include "layout.h"
+
 #include <stdint.h>
 
 /*
  * P3a read-only ramdisk. Stage2 leaves the packed image in conventional
- * memory and a boot-info block next to the E820 map. Keep these values in
- * sync with boot/stage2.S, tools/mkramdisk.py, and docs/RAMDISK.md.
+ * memory and a boot-info block next to the E820 map. Their places are in
+ * x86/layout.mk. Keep the format in sync with boot/stage2.S,
+ * tools/mkramdisk.py, and docs/RAMDISK.md.
  */
-#define BOOT_RAMDISK_ADDR       0x00005400u
 #define BOOT_RAMDISK_MAGIC      0x314B4452u /* 'RDK1' little-endian */
-#define RAMDISK_LOAD_PHYS       0x00040000u
-#define RAMDISK_MAX_BYTES       327680u
-#define RAMDISK_LOAD_PAGES      (RAMDISK_MAX_BYTES / 4096u)
 
 #define RAMDISK_MAGIC           0x31445254u /* 'TRD1' little-endian */
 #define RAMDISK_VERSION         1u

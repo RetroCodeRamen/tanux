@@ -9,27 +9,15 @@ QEMU success is not ThinkPad validation. No physical disk is written.
 
 ## Image placement
 
-The 1.44 MiB floppy layout is:
+The ramdisk has the 640 sectors (320 KiB) from LBA 290, directly after
+the kernel window. `x86/layout.mk` defines this place; the whole floppy
+is described in [BOOT.md](BOOT.md). The place does not depend on the size
+of the kernel binary. `x86/tools/mkramdisk.py` packs every regular file in
+`x86/rootfs/` into `x86/build/ramdisk.img`. `x86/tools/mkimage.py` puts
+that image in its place and rejects a ramdisk larger than 320 KiB.
 
-| LBA | Contents |
-|---|---|
-| 0 | stage1, exactly 512 bytes |
-| 1–8 | stage2, at most 8 sectors, loaded at `0x00008000` |
-| 9–184 | kernel load window, at most 176 sectors (88 KiB) at `0x00010000` |
-| 185 | ramdisk image, loaded by stage2 at `0x00040000` |
-| 828–835 | splash stage, after the maximum ramdisk extent |
-| 836–883 | splash artwork payload, at most 24 KiB |
-
-The ramdisk LBA is fixed after the full 176-sector kernel window, even
-when the kernel binary is smaller. `x86/tools/mkramdisk.py` packs every
-regular file in `x86/rootfs/` into `x86/build/ramdisk.img`. The Makefile
-writes that image at LBA 185 and rejects a ramdisk larger than 320 KiB.
-
-Stage1 now loads only stage2. Stage2 uses BIOS INT 13h, one sector at a
-time, to load the kernel window and then the ramdisk. The kernel load
-window grew from 64 sectors so later P3 work can fit a public syscall
-path and loader without another boot-layout break. Stage2 may grow to at
-most 8 sectors.
+Stage1 loads only stage2. Stage2 uses BIOS INT 13h, one sector at a
+time, to load the kernel and then the ramdisk.
 
 ## On-disk / in-memory format
 
@@ -72,7 +60,7 @@ Stage2 also writes a boot-info block at `0x00005400`:
 | 4 | conventional physical address `0x00040000` |
 | 8 | loaded `image_bytes`, or 0 on failure |
 | 12 | status: 0 loaded, 1 unavailable |
-| 16 | ramdisk LBA 185 |
+| 16 | ramdisk LBA (`RAMDISK_LBA`, 290) |
 
 ## Kernel handling
 

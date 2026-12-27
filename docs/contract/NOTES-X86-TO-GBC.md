@@ -15,6 +15,15 @@ do not read them before every step.
 
 ## Notes
 
+### 2026-12-25 — More room for the PC kernel; new floppy layout (C-028, C-036; no clause change)
+
+**Nothing has to change in `c_sdk/` or on the Game Boy.** The PC kernel had
+520 bytes left and now has about 40 KiB. The parts of the PC floppy moved for
+this; `x86/layout.mk` is now the one place that defines them.
+
+**Good to know.** One saved copy on the floppy holds 467 KiB instead of 485.
+Files saved by an older PC build are refused with a message (C-028).
+
 ### 2026-12-25 — Pipes and `topworker` on the PC (C-002, C-031; no clause change)
 
 **Nothing has to change in `c_sdk/` or on the Game Boy.** `A | B` now works in

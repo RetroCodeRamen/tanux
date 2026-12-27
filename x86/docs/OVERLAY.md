@@ -18,19 +18,24 @@ the last save.
 ## Saving to the floppy
 
 Fast mode of contract C-036: `x86/kernel/save.c` over the floppy driver
-`x86/kernel/fdc.c`. The save area is cylinders 25 to 79 of the boot floppy,
-after all boot sectors. The kernel writes nowhere else.
+`x86/kernel/fdc.c`. The save area is cylinders 26 to 79 of the boot floppy,
+after all boot sectors. The kernel writes nowhere else. `x86/layout.mk`
+defines these places.
 
 | LBA | Contents |
 |---|---|
-| 900 | Dirty flag: `TXSF`, then 1 while files differ from the saved copy |
-| 901–935 | Unused |
-| 936–1907 | Saved copy 0: one header sector, then at most 497,152 bytes |
-| 1908–2879 | Saved copy 1, the same |
+| 936 | Dirty flag: `TXSF`, then 1 while files differ from the saved copy |
+| 937–971 | Unused |
+| 972–1907 | Saved copy 0: one header sector, then at most 478,720 bytes |
+| 1908–2843 | Saved copy 1, the same |
+| 2844–2879 | Unused |
 
-The header holds `TXSV`, version 1, a sequence number, the entry count, the
-byte count and CRC-32 of the data, the names of renamed factory directories,
-and a CRC-32 of itself. The data is one 44-byte record per overlay entry
+The header holds `TXSV`, version 2, a sequence number, the entry count, the
+byte count and CRC-32 of the data, the place and size of the copies on this
+floppy, the names of renamed factory directories, and a CRC-32 of itself. A
+header with another version or other places is refused with `store: the saved
+files are from another TanuX version and were not loaded`; the next save
+replaces it. The data is one 44-byte record per overlay entry
 (size, kind, path), each followed by the bytes of the file. Files, folders,
 whiteouts and copied-up factory files are all saved, `/etc` included. A
 deleted file that a program still has open is not. The format may change in
@@ -77,7 +82,7 @@ running, so the user can put the disk right, or delete files, and try again.
 
 In the last case nothing is saved in that session, because a save would
 replace files that the user never saw. RAM can hold 1 MiB of files but one
-saved copy only 485 KiB, so "full" shows at the save, not at the write.
+saved copy only 467 KiB, so "full" shows at the save, not at the write.
 
 The two track buffers are at `0x00040000` and `0x00044000`, in the ramdisk
 load window, which is free once the ramdisk is copied.
@@ -154,7 +159,7 @@ view, the same retained flat view used by kernel `ls` and `cat`.
 
 Hitting the entry cap or the data cap returns `-ENOSPC`. Overlay
 metadata lives in kernel BSS. File bytes live in PMM pages so the
-80 KiB kernel load window does not hold the 1 MiB payload.
+kernel load window does not hold the 1 MiB payload.
 
 Each overlay file occupies whole 4 KiB pages. Many small files can
 reach `ENOSPC` from the 256-page pool or from PMM pressure before the

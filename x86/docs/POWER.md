@@ -85,8 +85,8 @@ After the same hooks:
    `It's now safe to turn off your computer.` centered on VGA row 12
    (column 20) and on COM1, and halt with interrupts off.
 
-QEMU methods are enabled only when LBA 884 byte 1 is the test-only
-`0x5A`. A normal QEMU boot of `gbunix.img` therefore uses APM, then
+QEMU methods are enabled only when byte 1 of the power flag sector
+(LBA 33) is the test-only `0x5A`. A normal QEMU boot of `gbunix.img` therefore uses APM, then
 the safe-to-turn-off halt, matching the ThinkPad path. The ThinkPad
 380ED predates reliable ACPI. Power-off on that machine is expected
 to use APM. QEMU `-machine pc` usually implements APM and PIIX4
@@ -126,8 +126,8 @@ Boot power block at `0x00005420`:
 
 ## Test-only boot flag
 
-LBA 884 of the floppy (the first sector after the splash payload) is
-unused by the normal image. Stage2 reads that sector. Byte 0 `0xA5`
+LBA 33 of the floppy (`POWER_FLAG_LBA` in `x86/layout.mk`, the first
+sector after the splash payload) is unused by the normal image. Stage2 reads that sector. Byte 0 `0xA5`
 sets the methods-disabled flag. Byte 1 `0x5A` enables QEMU PM1a and
 isa-debug-exit. `x86/tests/power.sh` copies the image for those cases.
 The normal `gbunix.img` leaves both bytes zero, so QEMU methods stay

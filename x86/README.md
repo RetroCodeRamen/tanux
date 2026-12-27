@@ -67,8 +67,8 @@ Acceptance:
   zombie; fresh table after collect; focused QEMU `userfd` regression;
   shell continuity. No public ABI, filesystem, files, waitpid from user,
   blocking stdin, scheduler, or loader. Pending coordinator qualification.
-- P3a: raise the kernel load window to at most 160 sectors through stage2
-  (stage2 at most 8 sectors); pack `x86/rootfs/` into a documented
+- P3a: load the kernel through stage2
+  (stage2 at most 8 sectors; present layout in `docs/BOOT.md`); pack `x86/rootfs/` into a documented
   read-only ramdisk at a fixed LBA after the kernel; stage2 INT 13h load
   into conventional memory (at most 320 KiB); kernel magic/CRC validation,
   copy above 1 MiB into PMM-owned pages, and disable with a clear message

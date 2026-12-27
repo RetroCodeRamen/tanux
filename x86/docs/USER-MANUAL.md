@@ -328,7 +328,7 @@ top of it:
 - all of these changes are saved at a clean shutdown or reboot
 
 The overlay holds at most 128 entries and 1 MiB of file data, but only
-485 KiB of it fits on the floppy (section 8). The
+467 KiB of it fits on the floppy (section 8). The
 packed image holds at most 80 names and 320 KiB.
 
 `ls /` prints only `home/`, `usr/`, `etc/`, `boot/`, the three factory text
@@ -510,7 +510,8 @@ and `/etc`.
 - Wait for `store: files saved` before you switch off.
 - The first change after a start marks the floppy. That can take a second
   or two.
-- The floppy holds 485 KiB of changed files.
+- The floppy holds 467 KiB of changed files.
+- Writing a new TanuX image to the floppy erases the saved files.
 
 If you switch off without a shutdown, the changes since the start are lost.
 The next start loads the last saved files and prints
@@ -540,6 +541,7 @@ The floppy keeps the last two saved copies. At the start you may also see:
 | `store: saved files loaded` | All is well |
 | `store: a saved copy is damaged; the other one was loaded` | Check your newest changes; they may be missing |
 | `store: the saved files are damaged and were not loaded` | No good copy is left. TanuX starts with factory files, and can save again |
+| `store: the saved files are from another TanuX version and were not loaded` | Until version 1.0 a new version may not read older saved files. TanuX starts with factory files; your saves replace the old ones. Files saved by builds from before the larger kernel area (2026-12-25) cannot be read any more |
 | `store: saved files not loaded: ` and a reason | The floppy could not be read. TanuX will not save in this session, to protect what is there. Restart to try again |
 
 Saving has been tested in QEMU only, not on the ThinkPad.
@@ -751,7 +753,7 @@ at the next start.
 
 - Pre-1.0 experimental PC image
 - QEMU is not ThinkPad validation; 32 MiB QEMU RAM is the current goal
-- Files are saved only at a clean shutdown or reboot, at most 485 KiB; a power cut loses newer changes
+- Files are saved only at a clean shutdown or reboot, at most 467 KiB; a power cut loses newer changes
 - A pipeline has at most two commands
 - One mapped user program at a time; five held identities; the PIT
   switches among runnable programs

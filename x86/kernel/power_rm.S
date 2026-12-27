@@ -1,5 +1,5 @@
-/* Real-mode power-off stub. Linked as a blob and copied to 0x6000.
- * Entered in 32-bit protected mode at 0x6000 after paging is still on;
+/* Real-mode power-off stub. Linked as a blob and copied to POWER_RM_STUB.
+ * Entered there in 32-bit protected mode while paging is still on;
  * paging_init identity-maps that page. The stub disables paging, drops
  * to real mode, tries APM, then QEMU PIIX4 0x604 and isa-debug-exit
  * only when the boot flag says QEMU methods are allowed, then prints
@@ -10,7 +10,9 @@
     .global power_rm_blob
     .global power_rm_blob_end
 
-    .equ STUB, 0x00006000
+    .include "layout.inc"
+
+    .equ STUB, POWER_RM_STUB
 
 power_rm_blob:
 stub_start:
@@ -37,7 +39,7 @@ stub_real:
     movw    %ax, %ds
     movw    %ax, %es
     movw    %ax, %ss
-    movw    $0x7C00, %sp
+    movw    $STAGE1_PHYS, %sp
     lidt    STUB + (stub_rm_idt - stub_start)
 
     /* Restore the BIOS PIC vectors so INT 15h can run in real mode. */
@@ -97,7 +99,7 @@ stub_real:
 
 after_apm:
     /* PM1a 0x604 and isa-debug-exit 0xF4 are QEMU/test only. */
-    movl    0x5424, %eax
+    movl    BOOT_POWER_ADDR+4, %eax
     testl   $4, %eax
     jnz     fallback_msg
     testl   $8, %eax

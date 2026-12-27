@@ -14,32 +14,42 @@ coordinator qualification.
 
 ## Image layout
 
-| Offset | Contents |
+`x86/layout.mk` is the only place that defines where things are on the
+floppy and in low memory. The Makefile turns it into `build/layout.h` for
+C, `build/layout.inc` for assembly and `build/layout.sh` for the tests and
+tools. To move or resize something, change `layout.mk` and nothing else.
+These are the present values:
+
+| LBA | Contents |
 |---|---|
-| LBA 0, bytes 0–511 | 16-bit BIOS boot sector with FAT12 BPB and `55 AA` |
-| LBA 1–8 | Bounded real-mode stage2, loaded at physical `0x00008000` |
-| LBA 9–184 | Flat 32-bit kernel load window, loaded at physical `0x00010000` |
-| LBA 185 | Read-only ramdisk, loaded by stage2 at physical `0x00040000` |
-| LBA 828–835 | Real-mode TanuX splash stage, loaded by stage2 at physical `0x00006000` |
-| LBA 836–883 | Splash palette and RLE artwork, at most 24 KiB, loaded at `0x00010000` |
-| LBA 884 | Unused on the normal image. Byte 0 `0xA5` disables power-off methods. Byte 1 `0x5A` is the only way to enable QEMU PM1a / isa-debug-exit |
-| LBA 900–2879 | Save area for the user's files, zero on a new image. See [OVERLAY.md](OVERLAY.md) |
+| 0 | 16-bit BIOS boot sector with FAT12 BPB and `55 AA` |
+| 1–8 | Bounded real-mode stage2, loaded at physical `0x00008000` |
+| 9–16 | Real-mode TanuX splash stage, loaded by stage2 at physical `0x00006000` |
+| 17–32 | Splash palette and RLE artwork, at most 8 KiB, loaded at `0x00010000` |
+| 33 | Power flag, zero on the normal image. Byte 0 `0xA5` disables power-off methods. Byte 1 `0x5A` is the only way to enable QEMU PM1a / isa-debug-exit |
+| 34–289 | Kernel window, 256 sectors (128 KiB), loaded at physical `0x00009000` |
+| 290–929 | Read-only ramdisk, at most 320 KiB, loaded by stage2 at physical `0x00040000` |
+| 930–935 | Unused; the save area starts on a whole cylinder |
+| 936–2879 | Save area for the user's files, zero on a new image. See [OVERLAY.md](OVERLAY.md) |
 
 The image file is a 1.44 MiB raw floppy (`512 * 2880` bytes) built only
-under `x86/build/`. The path remains `x86/build/gbunix.img`. Stage1 stays
-exactly 512 bytes. Stage2 is capped at 8 sectors (4 KiB). The kernel load
-window is 176 sectors (88 KiB; 160 until 2026-12-25). Kernel C files compile with `-Os`
-so `kernel.bin` stays inside that window. The splash stage is capped
-at 8 sectors.
-The splash starts at LBA 828, and its payload is capped at 24 KiB. The
-ramdisk is at most 320 KiB, so even a maximum ramdisk ends at LBA 824 and
-does not overlap the splash. Only LBA 825–827 are left between them: the
-kernel window cannot grow again unless the splash moves or the ramdisk
-limit shrinks. The Makefile rejects a stage1 that is not 512 bytes, a
-stage2 larger than 8 sectors, a kernel binary larger than 176 sectors, a
-ramdisk larger than 320 KiB, splash code larger than 8 sectors, and
-splash data larger than 24 KiB. It also checks that the image contains
-those payloads at the LBA offsets above.
+under `x86/build/`. The path remains `x86/build/gbunix.img`. Nothing keeps
+its place between versions, so a save area from another layout is refused.
+
+`x86/tools/mkimage.py` builds the image. It rejects parts that are larger
+than their window or overlap, a ramdisk window below 320 KiB and a save
+area below 512 KiB.
+
+**Room for the kernel.** The kernel has two limits: its window on the floppy
+(128 KiB), and the memory from `0x9000` to the ramdisk at `0x40000`
+(220 KiB), which also holds BSS and the stack. The build prints the free
+bytes of both and fails when either has less than 4 KiB left. On 2026-12-25
+`kernel.bin` had 89,720 bytes (41,352 free) and the kernel in memory
+162,976 bytes (62,304 free). Kernel C files compile with `-Os`.
+
+**Sectors read at boot.** Stage2 reads only the sectors that `kernel.bin`
+and the ramdisk fill, so free room costs no time. The build prints the
+number: 658 on 2026-12-25, and 690 before the layout changed.
 
 `x86/tools/mksplash.py` renders the one shared logo source,
 `docs/assets/tanux-logo.png` (owner C-043, GUI-GUIDE rule 5), into the
@@ -72,7 +82,8 @@ Splash payload, little-endian:
 | 16 | palette, 3 bytes RGB per entry |
 | then | RLE pairs `(count, color)`, count 1–255, terminated by count 0 |
 
-These ranges do not overlap:
+Memory use. Only the splash payload shares its place, with the kernel that
+is loaded after it:
 
 | Range | Use |
 |---|---|
@@ -83,7 +94,8 @@ These ranges do not overlap:
 | `0x00006000`–`0x00006FFF` | Splash stage, at most 8 sectors |
 | `0x00007C00`–`0x00007DFF` | Stage1 boot sector; real-mode stack grows down from `0x7C00` |
 | `0x00008000`–`0x00008FFF` | Stage2, at most 8 sectors |
-| `0x00010000`–`0x00023FFF` | Splash payload during the splash; later kernel load window, 80 KiB |
+| `0x00009000`–`0x0003FFFF` | Kernel image, BSS and stack, 220 KiB |
+| `0x00010000`–`0x00011FFF` | Splash payload, only until the kernel is loaded |
 | `0x00040000`–`0x0008FFFF` | Ramdisk conventional load, at most 320 KiB |
 | `0x00090000`–`0x0009F9FF` | VGA 400-line scrollback cells, 64,000 bytes, after kernel entry |
 | `0x0009F000` | Temporary protected-mode stack used only by the stage2 trampoline; later inside the scrollback window |
@@ -111,8 +123,8 @@ diagnostics and before G-Shell. The Game Boy splash sources are not
 edited.
 
 Stage1 still loads only stage2 and still prints `TanuX PC boot` in the
-BIOS text mode. Stage2 then loads the splash stage from LBA 828 and the
-RLE payload from LBA 836, and far-calls the splash while the CPU is
+BIOS text mode. Stage2 then loads the splash stage from LBA 9 and the
+RLE payload from LBA 17, and far-calls the splash while the CPU is
 still in real mode:
 
 1. Sets VGA mode 13h (320×200, 256 colors) with INT 10h.
@@ -130,7 +142,7 @@ still in real mode:
 The splash key or serial byte is consumed by the splash. Stage2 then
 continues the retained E820, kernel, ramdisk, A20, and protected-mode
 path. The splash payload at `0x00010000` is overwritten when the kernel
-window is loaded.
+is loaded.
 
 ThinkPad 380ED VGA mode 13h is expected to work on that machine's
 standard VGA, but it is not yet physically validated. QEMU success is
@@ -154,18 +166,19 @@ kernel window and the ramdisk. After the splash returns, stage2:
    **not** use the QEMU `-m` value as a free-memory size.
 5. Detects APM with INT 15h AX=`5300h` and records the 32-bit
    protected-mode interface when AX=`5303h` succeeds. Writes the power
-   boot block at `0x00005420`. Reads LBA 884 for the test-only
+   boot block at `0x00005420`. Reads LBA 33 for the test-only
    methods-disabled and QEMU-methods flags. See [POWER.md](POWER.md).
-6. Loads the 176-sector kernel window from LBA 9 to `0x00010000`. A
-   kernel read failure prints `kernel disk error` and halts.
-7. Loads the ramdisk from LBA 185 to `0x00040000`, using the header
+6. Loads the sectors that `kernel.bin` fills from LBA 34 to `0x00009000`;
+   the build puts their number into stage2. A kernel read failure prints
+   `kernel disk error` and halts.
+7. Loads the ramdisk from LBA 290 to `0x00040000`, using the header
    `image_bytes` field to decide the sector count, capped at 320 KiB.
    A ramdisk read failure leaves the boot-info status unavailable; boot
    continues.
 8. Writes the ramdisk boot-info block at `0x00005400`.
 9. Enables A20 with port `0x92`, then the keyboard-controller method.
 10. Loads a three-entry GDT, sets `CR0.PE`, far-jumps to 32-bit code, sets
-    a temporary stack at `0x0009F000`, and jumps to `0x00010000`.
+    a temporary stack at `0x0009F000`, and jumps to `0x00009000`.
 
 Boot map block at `0x00005000` (little-endian):
 

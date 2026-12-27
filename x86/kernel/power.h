@@ -1,6 +1,8 @@
 #ifndef TANUX_POWER_H
 #define TANUX_POWER_H
 
+#include "layout.h"
+
 #include <stdint.h>
 
 /*
@@ -10,18 +12,13 @@
  * floppy save here. See x86/docs/POWER.md.
  */
 
-#define BOOT_POWER_ADDR     0x00005420u
 #define BOOT_POWER_MAGIC    0x31525750u /* 'PWR1' little-endian */
 #define BOOT_POWER_FLAG_APM     0x00000001u
 #define BOOT_POWER_FLAG_APM32   0x00000002u
 #define BOOT_POWER_FLAG_NOPOWER 0x00000004u
 #define BOOT_POWER_FLAG_QEMU    0x00000008u
-#define BOOT_POWER_FLAG_LBA     884u
-#define BOOT_POWER_FLAG_BYTE    0xA5u
-#define BOOT_POWER_QEMU_BYTE    0x5Au
 
 #define POWER_HOOK_MAX 4u
-#define POWER_RM_STUB  0x00006000u
 
 /* 0, or a SYS_ error that stops the shutdown. The hook says why. */
 typedef int (*power_hook_fn)(void);

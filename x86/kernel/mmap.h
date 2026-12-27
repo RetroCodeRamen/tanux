@@ -1,13 +1,14 @@
 #ifndef TANUX_MMAP_H
 #define TANUX_MMAP_H
 
+#include "layout.h"
+
 #include <stdint.h>
 
 /*
  * Boot-time memory map left by stage2 at BOOT_MMAP_ADDR.
  * Keep this layout in sync with boot/stage2.S and docs/BOOT.md.
  */
-#define BOOT_MMAP_ADDR      0x00005000u
 #define BOOT_MMAP_MAGIC     0x314D4D50u /* 'PMM1' little-endian */
 #define BOOT_MMAP_MAX       32u
 #define BOOT_MMAP_ENTRY     24u

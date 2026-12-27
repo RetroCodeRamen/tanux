@@ -1,5 +1,6 @@
 #include "cpu.h"
 #include "fdc.h"
+#include "layout.h"
 #include "overlay.h"
 #include "power.h"
 #include "ramdisk.h"
@@ -15,15 +16,15 @@ void *memcpy(void *dst, const void *src, size_t n);
 void *memset(void *dst, int c, size_t n);
 int memcmp(const void *a, const void *b, size_t n);
 
-/* The save area is cylinders 25-79, after every boot sector. */
-#define FLAG_LBA     900u
-#define SLOT_LBA(i)  (936u + (i) * SLOT_SECTORS)
-#define SLOT_SECTORS 972u
-#define SLOT_BYTES   ((SLOT_SECTORS - 1u) * 512u)
+/* The save area is everything after the boot sectors (x86/layout.mk). */
+#define SLOT_LBA(i)  (SAVE_SLOT0_LBA + (i) * SAVE_SLOT_SECTORS)
+#define SLOT_BYTES   ((SAVE_SLOT_SECTORS - 1u) * 512u)
 
 #define FLAG_MAGIC 0x46535854u /* 'TXSF' */
 #define SAVE_MAGIC 0x56535854u /* 'TXSV' */
-#define SAVE_VERSION 1u
+#define SAVE_VERSION 2u
+/* A header from a build with other places is refused, not misread. */
+#define SAVE_LAYOUT ((SAVE_SLOT0_LBA << 16) | SAVE_SLOT_SECTORS)
 
 /* The ramdisk load window is free once ramdisk_init has copied it. */
 #define WBUF_PHYS RAMDISK_LOAD_PHYS
@@ -53,6 +54,7 @@ struct save_hdr {
     uint32_t entries;
     uint32_t bytes;
     uint32_t crc;
+    uint32_t layout;
     char binds[OV_BINDS_BYTES];
     uint32_t hdr_crc; /* of everything above */
 };
@@ -100,9 +102,18 @@ static uint32_t crc_add(uint32_t crc, const uint8_t *p, uint32_t n)
     return crc;
 }
 
+/* Written by another TanuX version: another header, or, after its areas
+ * moved, any other data. read_id fills an unreadable header with ones. */
+static int hdr_foreign(const struct save_hdr *h)
+{
+    if (h->magic == SAVE_MAGIC)
+        return h->version != SAVE_VERSION || h->layout != SAVE_LAYOUT;
+    return h->magic != 0 && h->magic != 0xFFFFFFFFu;
+}
+
 static int hdr_ok(const struct save_hdr *h)
 {
-    return h->magic == SAVE_MAGIC && h->version == SAVE_VERSION &&
+    return h->magic == SAVE_MAGIC && !hdr_foreign(h) &&
            h->entries <= OV_MAX_ENTRIES && h->bytes <= SLOT_BYTES &&
            h->hdr_crc == crc_add(0, (const uint8_t *)h,
                                  offsetof(struct save_hdr, hdr_crc));
@@ -190,7 +201,7 @@ static int write_flag(uint32_t dirty)
     memset(WBUF, 0, 512);
     ((uint32_t *)WBUF)[0] = FLAG_MAGIC;
     ((uint32_t *)WBUF)[1] = dirty;
-    rc = write_checked(FLAG_LBA, 1);
+    rc = write_checked(SAVE_FLAG_LBA, 1);
     if (rc == FDC_OK)
         unclean = (int)dirty;
     return rc;
@@ -287,6 +298,7 @@ static int save_all(void)
     h->entries = entries;
     h->bytes = bytes;
     h->crc = io_crc;
+    h->layout = SAVE_LAYOUT;
     memcpy(h->binds, overlay_binds(), sizeof h->binds);
     h->hdr_crc = crc_add(0, WBUF, offsetof(struct save_hdr, hdr_crc));
     torn |= 2u << slot; /* if this fails, the header may be old or new */
@@ -412,6 +424,7 @@ static int load_slot(unsigned i)
 static int load(void)
 {
     int damaged = 0;
+    int foreign = 0;
     int unread = FDC_OK;
     unsigned tries;
     unsigned i;
@@ -421,15 +434,22 @@ static int load(void)
         rc = read_id(disk_id);
     if (rc != FDC_OK)
         return rc;
-    rc = fdc_rw(FLAG_LBA, 1, RBUF_PHYS, 0);
+    rc = fdc_rw(SAVE_FLAG_LBA, 1, RBUF_PHYS, 0);
     if (rc != FDC_OK && rc != FDC_FAIL)
         return rc;
+    /* The previous layout put its first save header here. A valid
+     * current copy still takes precedence over this signature. */
+    if (rc == FDC_OK && ((uint32_t *)RBUF)[0] == SAVE_MAGIC)
+        foreign = 1;
     /* An unreadable flag was being written when the power went. */
     unclean = rc == FDC_FAIL || (((uint32_t *)RBUF)[0] == FLAG_MAGIC &&
                                  ((uint32_t *)RBUF)[1] == 1u);
     for (i = 0; i < 2u; i++) {
         if (hdr[i].magic != 0 && !hdr_ok(&hdr[i])) {
-            damaged = 1;
+            if (hdr_foreign(&hdr[i]))
+                foreign = 1;
+            else
+                damaged = 1;
             hdr[i].magic = 0;
         }
     }
@@ -457,6 +477,8 @@ static int load(void)
         return unread; /* it may be readable next time: do not replace it */
     if (damaged)
         say("store: the saved files are damaged and were not loaded\n");
+    else if (foreign)
+        say("store: the saved files are from another TanuX version and were not loaded\n");
     else
         serial_puts("store: no saved files\n");
     return FDC_OK;

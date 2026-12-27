@@ -18,12 +18,12 @@ BAD_SERIAL="$BUILD/ramdisk-crc-serial.log"
 BAD_QEMU_LOG="$BUILD/ramdisk-crc-qemu.log"
 BAD_MONITOR="$BUILD/ramdisk-crc.mon"
 QEMU=${QEMU:-qemu-system-i386}
-RAMDISK_LBA=185
 
 if [ ! -f "$IMG" ]; then
     echo "missing image: $IMG" >&2
     exit 1
 fi
+. "$BUILD/layout.sh"
 
 if ! command -v "$QEMU" >/dev/null 2>&1; then
     echo "missing emulator: $QEMU" >&2

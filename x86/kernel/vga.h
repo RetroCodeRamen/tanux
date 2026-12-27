@@ -1,6 +1,8 @@
 #ifndef GBUX_VGA_H
 #define GBUX_VGA_H
 
+#include "layout.h"
+
 #include <stdint.h>
 
 void vga_init(void);
@@ -18,11 +20,9 @@ void vga_set_row_attr(unsigned row, uint8_t attr);
 
 /*
  * 400-line VGA scrollback: 375 saved rows plus a 25-row live snapshot.
- * Cell storage is 64,000 bytes in conventional RAM at 0x90000, after the
- * ramdisk window, so kernel BSS and stack stay below 0x40000.
+ * Cell storage is VGA_SB_BYTES of conventional RAM at VGA_SB_PHYS, after
+ * the ramdisk window, so it takes nothing from kernel BSS.
  */
-#define VGA_SB_PHYS  0x00090000u
-#define VGA_SB_BYTES 64000u
 /* Lines the text console keeps, live screen included (C-032k). */
 #define VGA_SB_LINES 400u
 

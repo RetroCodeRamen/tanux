@@ -31,7 +31,8 @@ for f in "$IMG" "$SPLASH_DAT"; do
     fi
 done
 
-python3 - "$REPO" "$ROOT" "$SPLASH_DAT" <<'PY'
+. "$BUILD/layout.sh"
+python3 - "$REPO" "$ROOT" "$SPLASH_DAT" "$SPLASH_DATA_SECTORS" <<'PY'
 import pathlib
 import re
 import struct
@@ -155,14 +156,16 @@ if magic != 0x31535854 or width != 320 or height != 200:
 if count != 16:
     raise SystemExit("splash palette has %d entries, expected 16" % count)
 payload = 16 + count * 3 + rle_len
-if payload > 24 * 1024:
-    raise SystemExit("splash payload exceeds 24 KiB")
+window = int(sys.argv[4]) * 512
+if payload > window:
+    raise SystemExit("splash payload exceeds its %d-byte window" % window)
 if payload > len(blob):
     raise SystemExit("splash.dat is shorter than its header claims")
-# Floppy budget record (x86/docs/RESULTS.md): the payload lives in the
-# 48-sector window LBA 836-883 of the 2,880-sector floppy.
-print("MEASURE: splash RLE %d B, payload %d B of 24,576 B window (%d B free, %d sectors used of 48)"
-      % (rle_len, payload, 24 * 1024 - payload, (payload + 511) // 512))
+# Floppy budget record (x86/docs/RESULTS.md); the window is
+# SPLASH_DATA_SECTORS in x86/layout.mk.
+print("MEASURE: splash RLE %d B, payload %d B of %d B window (%d B free, %d sectors used of %d)"
+      % (rle_len, payload, window, window - payload, (payload + 511) // 512,
+         window // 512))
 pal = [tuple(blob[16 + i * 3:19 + i * 3]) for i in range(count)]
 def split(v):
     return ((v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF)

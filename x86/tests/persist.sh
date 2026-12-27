@@ -3,7 +3,8 @@
 # session are there after shutdown, reboot and Ctrl+Alt+Del. After a power cut
 # the last saved copy and a warning appear. A full, write-protected, missing,
 # exchanged or failing floppy is reported, stops the shutdown, and leaves the
-# last saved copy and the system area as they were.
+# last saved copy and the system area as they were. Copies of another TanuX
+# version or layout are refused with a message.
 # Works on copies of the image under x86/build. No physical disk, no network.
 # QEMU is not ThinkPad validation.
 set -eu
@@ -15,16 +16,21 @@ QEMU=${QEMU_REAL:-qemu-system-i386}
 [ -f "$BUILD/gbunix.img" ] || { echo "missing image: $BUILD/gbunix.img" >&2; exit 1; }
 command -v "$QEMU" >/dev/null 2>&1 || { echo "missing emulator: $QEMU" >&2; exit 1; }
 
-python3 - "$BUILD" "$QEMU" <<'PY'
+. "$BUILD/layout.sh"
+
+python3 - "$BUILD" "$QEMU" "$SAVE_FLAG_LBA" "$SAVE_SLOT0_LBA" \
+    "$SAVE_SLOT_SECTORS" "$POWER_FLAG_LBA" <<'PY'
 import atexit, pathlib, shutil, socket, struct, subprocess, sys, time
 
 sys.stdout.reconfigure(line_buffering=True)
 
 build = pathlib.Path(sys.argv[1])
 qemu = sys.argv[2]
+flag_lba, slot0_lba, slot_sectors, power_lba = map(int, sys.argv[3:7])
 SEC = 512
-FLAG = 900 * SEC                 # dirty flag
-SLOT = (936 * SEC, 1908 * SEC)   # the two saved copies
+FLAG = flag_lba * SEC            # dirty flag
+SLOT_BYTES = slot_sectors * SEC
+SLOT = (slot0_lba * SEC, slot0_lba * SEC + SLOT_BYTES)  # the two saved copies
 PROMPT = "/home> "
 LOADED = "store: saved files loaded\n"
 UNCLEAN = "store: TanuX was not shut down; unsaved changes are lost\n"
@@ -36,7 +42,7 @@ KEYS = {" ": "spc", "/": "slash", ".": "dot", ">": "shift-dot", "=": "equal",
 base = bytearray((build / "gbunix.img").read_bytes())
 if any(base[FLAG:]):
     raise SystemExit("the built image has data in the save area")
-base[884 * SEC + 1] = 0x5A       # test-only: QEMU power-off works
+base[power_lba * SEC + 1] = 0x5A      # test-only: QEMU power-off works
 base = bytes(base)
 
 IMG = build / "persist.img"
@@ -245,8 +251,8 @@ shutil.copyfile(IMG, SAVE)
 b = Boot("write error",
          "if=floppy,format=raw,file.driver=blkdebug,file.image.driver=file,"
          "file.image.filename=%s,file.inject-error.0.event=none,"
-         "file.inject-error.0.iotype=write,file.inject-error.0.sector=940"
-         % IMG)
+         "file.inject-error.0.iotype=write,file.inject-error.0.sector=%d"
+         % (IMG, slot0_lba + 4))
 b.booted(LOADED)
 b.run("echo bad > /home/a", "")
 b.refused("the floppy could not be read or written")
@@ -292,9 +298,9 @@ b = Boot("floppy full")
 b.booted(LOADED, banned=(UNCLEAN,))
 b.run("cat /home/a", "three")
 b.run("ovfill disk", "disk ready", 40.0)
-copies = [IMG.read_bytes()[at:at + 972 * SEC] for at in SLOT]
+copies = [IMG.read_bytes()[at:at + SLOT_BYTES] for at in SLOT]
 b.refused("the floppy is full; delete some files")
-if copies != [IMG.read_bytes()[at:at + 972 * SEC] for at in SLOT]:
+if copies != [IMG.read_bytes()[at:at + SLOT_BYTES] for at in SLOT]:
     b.fail("a full floppy changed a saved copy")
 b.run("rm /home/big", "")
 b.run("echo four > /home/a", "")
@@ -333,6 +339,69 @@ b.run("cat /home/a", "five")
 b.cut()
 system_area_ok()
 print("PASS: damaged headers are reported and saving works again")
+
+# 11. Copies of another TanuX version are refused, and saving works again: a
+# good header with the old version number, and file data where the header of a
+# moved copy is expected.
+data = bytearray(IMG.read_bytes())
+data[SLOT[0]:SLOT[1]] = data[SLOT[1]:SLOT[1] + SLOT_BYTES]
+struct.pack_into("<I", data, SLOT[0] + 4, 1)
+data[SLOT[1]:SLOT[1] + SEC] = b"old text".ljust(SEC, b".")
+IMG.write_bytes(data)
+b = Boot("other version")
+b.booted("store: the saved files are from another TanuX version and were not "
+         "loaded\n", banned=(LOADED, "damaged"))
+b.run("cat /home/a", "open failed")
+b.run("echo six > /home/a", "")
+b.shutdown()
+b = Boot("after other version")
+b.booted(LOADED, banned=(UNCLEAN, "another TanuX version"))
+b.run("cat /home/a", "six")
+b.cut()
+system_area_ok()
+print("PASS: files of another version are refused and saving works again")
+
+# 12. A single v1 save at the former slot 0 (now the dirty flag).
+# Its short payload ends before either current header. The v1 header has
+# no layout word. Both CRCs use a zero seed and no final complement.
+import zlib
+
+
+def v1_crc(buf):
+    return zlib.crc32(buf, 0xffffffff) ^ 0xffffffff
+
+
+payload = struct.pack("<IBx38s", 4, 1, b"/home/a") + b"old\n"
+header = struct.pack("<4sIIIII48x", b"TXSV", 1, 1, 1, len(payload), v1_crc(payload))
+header += struct.pack("<I", v1_crc(header))
+data = bytearray(base)
+data[FLAG:FLAG + len(header)] = header
+data[FLAG + SEC:FLAG + SEC + len(payload)] = payload
+if any(data[SLOT[0]:]):
+    raise SystemExit("persist: v1 fixture overlaps current slots")
+IMG.write_bytes(data)
+b = Boot("old slot zero")
+b.booted("store: the saved files are from another TanuX version and were not "
+         "loaded\n", banned=(LOADED, UNCLEAN, "damaged", "store: no saved files"))
+b.run("cat /home/a", "open failed")
+b.run("echo seven > /home/a", "")
+b.shutdown()
+b = Boot("after old slot zero")
+b.booted(LOADED, banned=(UNCLEAN, "another TanuX version"))
+b.run("cat /home/a", "seven")
+b.cut()
+system_area_ok()
+print("PASS: a lone v1 save at the flag is refused and fresh files reload")
+
+# A leftover signature must not hide a valid current copy.
+data = bytearray(IMG.read_bytes())
+data[FLAG:FLAG + SEC] = header.ljust(SEC, b"\0")
+IMG.write_bytes(data)
+b = Boot("current slot with old signature")
+b.booted(LOADED, banned=(UNCLEAN, "another TanuX version"))
+b.run("cat /home/a", "seven")
+b.cut()
+print("PASS: a valid current copy wins over the old flag-sector signature")
 
 for path in (IMG, SAVE, OTHER):
     path.unlink()
