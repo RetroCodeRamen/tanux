@@ -104,6 +104,45 @@ def recipe_names():
     return names
 
 
+def check_names(expected, **lists):
+    """Every list must hold each expected program name exactly once, in any
+    order, and nothing else. The recipes give the expected names, so adding a
+    program needs no change here."""
+    expected = set(expected)
+    errors = []
+    for label, names in lists.items():
+        count = Counter(names)
+        for what, bad in (('duplicate', [n for n, c in count.items() if c > 1]),
+                          ('missing', expected - set(count)), ('unexpected', set(count) - expected)):
+            if bad:
+                errors.append(f"{label}: {what} {', '.join(sorted(bad))}")
+    if errors:
+        raise ValueError('; '.join(errors))
+
+
+def gbx_names(directory):
+    return [p.name for p in Path(directory).iterdir() if p.is_file() and p.read_bytes()[:3] == b'GBX']
+
+
+def rom_names(rom):
+    """Program names in the RFS1 index of a ROM image, in ID order."""
+    if rom[0x8000:0x8004] != b'RFS1':
+        raise ValueError('no RFS1 program index')
+    return [rom[at:at + 12].rstrip(b'\0').decode('ascii')
+            for at in range(0x8008, 0x8008 + 20 * int.from_bytes(rom[0x8004:0x8006], 'little'), 20)]
+
+
+def report_names(text):
+    """GBX programs of a memory report. A repeated JSON key is an error."""
+    def pairs(items):
+        dup = [k for k, c in Counter(k for k, _ in items).items() if c > 1]
+        if dup:
+            raise ValueError('report: duplicate ' + ', '.join(dup))
+        return dict(items)
+    report = json.loads(text, object_pairs_hook=pairs)
+    return [n for n, r in report['executables'].items() if r['family'] != 'hook']
+
+
 # ---------------------------------------------------------------- parsers
 class MapError(ValueError):
     pass
@@ -922,6 +961,7 @@ def toolchain(compiler):
 
 
 def inventory(compiler, label=None):
+    from kernel.rompack import EXTRAS
     built = build_all(compiler)
     manifest = json.loads((ROOT / 'dist' / 'ROM-MANIFEST.json').read_text())
     shas = {f['name']: f['sha256'] for f in manifest['files']}
@@ -942,7 +982,9 @@ def inventory(compiler, label=None):
             family=family, category=CATEGORY.get(name), gbx_file_bytes=len(data),
             header=dict(hdr, flag_name=FLAG_NAMES.get(hdr['flag'])),
             current_banks=banks, current_runtime_reservation_bytes=reserve,
-            sha256=sha, matches_committed=data == committed, matches_rom_manifest=shas.get(name) == sha,
+            sha256=sha, matches_committed=data == committed,
+            # None: an SDK example that is built but not in the ROM (C-057).
+            matches_rom_manifest=None if name in EXTRAS and name not in shas else shas.get(name) == sha,
             stack={'peak_bytes': None, 'reason': 'dynamic depth not derivable from link output; shared 256-byte active stack (246 ordinary budget) at CF00; see tools/stack_audit for per-function frames'},
             **rec)
     for hook in HOOKS:
@@ -963,8 +1005,10 @@ def inventory(compiler, label=None):
     totals = {
         'gbx_executables': len(gbx), 'hooks': len(HOOKS),
         'all_match_committed': all(r['matches_committed'] for r in records.values()),
-        'all_match_rom_manifest': all(r['matches_rom_manifest'] for r in records.values() if r['family'] != 'hook'),
+        'all_match_rom_manifest': all(r['matches_rom_manifest'] for n, r in records.items() if r['family'] != 'hook' and n not in EXTRAS)
+                                  and not EXTRAS & set(shas),
         'rom_manifest_entries': len(shas),
+        'sdk_examples_not_in_rom': sorted(set(gbx) - set(shas)),
         'disk_bytes_gbx': sum(r['gbx_file_bytes'] for n, r in records.items() if r['family'] != 'hook'),
         'current_reservation_bytes_if_each_launched_once': sum(r['current_runtime_reservation_bytes'] for n, r in records.items() if r['family'] != 'hook'),
         'loaded_high_water_bytes_sum_single_bank': sum(r['footprint']['loaded_high_water_bytes'] for r in records.values() if r['family'] not in ('hook',) and r['current_banks'] == 1),
@@ -1029,7 +1073,8 @@ M0_LABEL = 'v0.7.4 local checkpoint (GBX 4 / GBUFS 10), apps/ and dist/ROM-MANIF
 # program, then reboot and shutdown (C-055), the 68th and 69th; earlier
 # reports keep their own counts below.
 CURRENT_REPORT = 'memory-cat-0.7.4.json'
-CURRENT_PROGRAMS = 69
+# The current report has no fixed program count: it must hold recipe_names().
+# The frozen reports below keep the counts of their own time.
 BASELINE_PROGRAMS = 64
 # Baselines taken after Notes landed hold 66 programs.
 BASELINE_PROGRAMS_BY_REPORT = {'memory-notes-0.7.4.json': 66}

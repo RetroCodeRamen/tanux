@@ -8,7 +8,7 @@
 - **Game Boy edition, new in 0.7.4.2:** whole-file `cat` (C-041), keyboard-first input and typed text entry (C-042), the GUI guide palette (C-043) and mountain-navy splash, a G-Shell prompt that follows `cd`, `ls` in columns, and the shared `pg`, `reboot` and `shutdown` programs (C-054, C-055).
 - **PC edition, on `main`:** BIOS floppy boot into protected mode, ring-3 processes, preemptive scheduling, signals and jobs, the RAM disk with `/etc` configuration, the shared G-Shell and command-line programs built unchanged from `c_sdk/`, the C-043 palette and the shared logo on the boot splash. Files live in RAM only. Verified in QEMU and on a ThinkPad 380ED.
 - **How work flows:** each edition is built step by step against the [contract](contract/CONTRACT.md); every step has an independent review and a focused test gate, and the two development lines are integrated into `main` after a combined gate.
-- **Known limits:** the Game Boy factory program namespace is full at 69 programs (owner decision pending before new programs), G-Shell has only 96 bytes free in its bank, and physical validation of the current builds is pending.
+- **Known limits:** the Game Boy ROM takes at most 69 programs; it holds 56, so 13 more fit (13 SDK examples left the ROM, contract C-057), a save from a build with other factory program IDs is refused at boot (layout stamp, [GBUFS](GBUFS.md#volume-header)), so saves made before this step no longer work, G-Shell has only 96 bytes free in its bank, and physical validation of the current builds is pending.
 
 ## History
 

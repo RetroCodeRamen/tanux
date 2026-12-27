@@ -1,7 +1,7 @@
 """Power cuts during boot, damaged redo bodies and fail-closed publication."""
 from tests.test import CPU, sym
 from tests.test_replace import Trace, BASE, J, replace
-from tools.save_tool import inspect,import_file,addr,REC,flag_offset,FACTORY_END
+from tools.save_tool import inspect,import_file,addr,REC,flag_offset,FACTORY_END,N
 from kernel.sram_geometry import PROBE_LO,PROBE_HI
 from kernel.replace import DEST,HEAD,RELEASE,LENGTH,PAYLOAD,SUM
 
@@ -62,9 +62,12 @@ def geometry():
     # Every individual metadata/data probe write must
     # be outside the journal and all data, including block links.
     s=import_file(import_file(BASE,'one',b'Z'*60480),'two',b'T'*60480)
-    # Final immutable entry must spill, not collide with BFFF probe.
-    # Index 132 (shutdown, the 69th program, C-055) is the sixth spill byte, BDDB.
-    assert flag_offset(FACTORY_END-1)==0x1ddb
+    # The final immutable entry must not collide with the BFFF probe.
+    # Flags 0-126 are BF80-BFFE, the next ones spill to BDD6 onward. With all
+    # 69 IDs in use (test_full_pack) index 132 is the sixth spill byte, BDDB.
+    last=FACTORY_END-1-N
+    assert flag_offset(FACTORY_END-1)==(0x1f80+last if last<127 else 0x1dd6+last-127)
+    assert last<132 or (last,flag_offset(FACTORY_END-1))==(132,0x1ddb)
     s[flag_offset(FACTORY_END-1)]=1 # legal hidden factory entry; preserve at EVERY write boundary
     assert not inspect(s)[2]
     c=Trace(bytearray(s))
@@ -77,7 +80,7 @@ def geometry():
         s[a]=v
         assert not inspect(s)[2]
     assert s==original
-    print('PASS: all 64 boot probe boundaries with 240 allocated blocks and live spill factory flag')
+    print('PASS: all 64 boot probe boundaries with 240 allocated blocks and live factory flag at',hex(0xa000+flag_offset(FACTORY_END-1)))
     for mask in (0,3,7,15):
         class Masked(Trace):
             def write(self,a,v):

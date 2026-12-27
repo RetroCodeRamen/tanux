@@ -62,10 +62,11 @@ def pointer_tests():
     assert b'Home' in row(2) and b'Programs' in row(4)
     point(72,34);tap(g,'a');g.tick(45,False)
     page(3,b'Files')
-    assert b'/usr/bin' in row(2) and b'allocdemo' in row(4)
+    # args is the first program in the ROM since allocdemo left it (C-057).
+    assert b'/usr/bin' in row(2) and row(4).strip().startswith(b'args')
     if not suffix:capture(g,out,'places',lambda:True)
     point(136,108);tap(g,'a');g.tick(60,False)
-    assert b'allocdemo' not in row(4)
+    assert b'args' not in row(4)
     point(136,4);tap(g,'a')
     page(2,b'\x02Apps Places System')
     point(130,5)

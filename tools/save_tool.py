@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Offline v10 SRAM checker and /home file importer. Never edits input saves."""
-import argparse
+import argparse,hashlib
 from pathlib import Path
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
@@ -31,10 +31,19 @@ def flag_offset(base):
  return MASK+i if i<FLAG_DIRECT else FLAG_SPILL+i-FLAG_DIRECT
 FACTORY_END=N+len(ROMRECS)+int.from_bytes(ROM[32772:32774],'little')
 VSTART=next(N+i for i,r in enumerate(ROMRECS) if r[:12].split(b'\0')[0]==b'null')
+def layout_stamp(rom):
+ """Header bytes 07-08 of a save made with this ROM. Same value as
+ kernel/rompack.py; this file must also run without the kernel sources."""
+ data=b''.join(rom[i:i+12]+rom[i+14:i+16] for i in range(0x4000,0x4400,16))
+ count=int.from_bytes(rom[32772:32774],'little')
+ data+=b''.join(rom[i:i+12] for i in range(32776,32776+20*count,20))
+ return (int.from_bytes(hashlib.sha256(data).digest()[:2],'little')%65535+1).to_bytes(2,'little')
+STAMP=layout_stamp(ROM)
 def addr(i):return (1+(i-1)//16)*8192+((i-1)%16)*512
 def record(s,i):return s[REC+i*64:REC+(i+1)*64]
 def capacity(s):
  if len(s) not in (8192,32768,65536,131072) or s[:4]!=b'GBU\x0a':raise ValueError('Not a supported initialized v10 save')
+ if s[7:9]!=STAMP:raise ValueError('Save is from a build with other program IDs; use a fresh save')
  cap=s[6]-1 if s[6] else 240
  if cap not in (0,48,112,240) or (cap//16+1)*8192>len(s):raise ValueError('Save capacity marker exceeds image size')
  return cap
@@ -168,7 +177,7 @@ def migrate_v8(s):
  if len(s)!=SIZE or s[:4]!=b'GBU\x08':raise ValueError('Expected raw 128 KiB v8 save')
  if s[4] or s[5] or s[0xd08]:raise ValueError('v8 save needs recovery with its original ROM before migration')
  if any(s[0xd10:0xd10+3*64]) or any(s[0x1f00:0x1f00+2*64]):raise ValueError('v8 save contains patch revisions; preserve it and export files with the original release first')
- out=bytearray(s);out[:8192]=bytes(8192);out[:4]=b'GBU\x0a'
+ out=bytearray(s);out[:8192]=bytes(8192);out[:4]=b'GBU\x0a';out[7:9]=STAMP
  out[MAP:MAP+240]=s[0xc10:0xc10+240]
  for i in range(48):
   r=bytearray(record(s,i))
@@ -200,10 +209,12 @@ def migrate_v9(s):
  if len(s)!=SIZE or s[:4]!=b'GBU\x09':raise ValueError('Expected raw 128 KiB v9 save')
  if s[4] or s[5] or s[J+8]:raise ValueError('Recover v9 with its original ROM first')
  if any(s[HIST:HIST+192]) or any(s[PATCH:PATCH+128]):raise ValueError('v9 contains patch revisions; export with original ROM first')
+ # Flags are kept by program ID, and those IDs belong to another ROM.
+ if any(s[flag_offset(i)] for i in range(N,FACTORY_END)):raise ValueError('v9 hides or replaces factory files; export with original ROM first')
  for i in range(N):
   r=record(s,i)
   if r[0] and r[63]==1 and not r[12]:raise ValueError('v9 file has no block')
- out=bytearray(s);out[3]=10
+ out=bytearray(s);out[3]=10;out[7:9]=STAMP
  return compact_small(out)
 
 def import_home(s,name,data):return import_file(s,name,data,4)

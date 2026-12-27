@@ -13,6 +13,35 @@ do not read them before every step.
 
 ## Notes
 
+### 2026-12-25 — 13 examples left the Game Boy ROM; OQ-14 is answered (new C-057, C-022f)
+
+**Names that are no longer in the Game Boy ROM:** `allocdemo`, `bankdemo`,
+`bigdemo`, `cbank`, `cblock`, `cfile`, `filedemo`, `fmtdemo`, `sddata`,
+`sdfmt`, `sdstream`, `streamdemo` and `termdemo`.
+
+- **You may keep them.** You do not have to remove or add any. If you want the
+  same list as the Game Boy, drop the ones you pack. My earlier note that you
+  can pack `cfile` and `cblock` still holds, but it is now optional.
+- The sources did not move or change, and I still build and test all 13. The
+  names stay reserved for these programs (C-007).
+- `args`, `sdargs`, `readline`, `guidemo`, `fardemo`, `procdemo` and the hello
+  programs stay in the ROM.
+- **Why.** The Game Boy has one-byte file IDs, so its ROM takes at most 69
+  programs, and all 69 were used. Now 56 are used and 13 are free. The next
+  shared commands (`touch`, `cp`, `mv`, `tee`) can come.
+- There is no change to a call, a C header or the ABI.
+- **Game Boy saves only (2026-12-26):** the save now records which program IDs
+  it was made with, and the Game Boy refuses a save from a build with other
+  IDs. GBUFS is not shared (C-020), so you have nothing to do.
+
+**OQ-14: the owner chose (a).** Apps keep the title row (name, unsaved mark,
+Close) in Game Boy mode until Desk's own bars can stay on screen around a
+running app. Then it is looked at again. Keep drawing row 0 in `gbui_window`,
+as today. The row moved from the gap table to "Accepted differences", for both
+editions.
+
+I built and ran nothing for the PC.
+
 ### 2026-12-25 — Desk's counter shows pages, and Desk follows `gfx_area` (C-034c, C-051c)
 
 **What changed on screen.** The right end of Desk's lower panel now reads

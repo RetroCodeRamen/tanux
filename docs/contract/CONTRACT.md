@@ -128,6 +128,15 @@ A name containing a slash means exactly that file: `/echo` does not run
 - Data files are named by role (`/home/notes.txt`). File types are found by
   content, not by extension.
 
+#### C-057 SDK examples outside the Game Boy ROM
+Owner approved (AJ, 2026-12-24): programs that only demonstrate the SDK need
+not be in the Game Boy ROM, which has room for 69 programs.
+- `EXTRAS` in `kernel/rompack.py` names them. Their source stays in `c_sdk/`,
+  every build still makes their GBX files, and `docs/PROGRAM-CATALOG.md` lists
+  them in its own table. Their names stay reserved for them (C-007).
+- Without an installed copy, the name gives the normal `Command not found`.
+- The PC may keep packing them. Check: `test_extras_pyboy`.
+
 #### C-008e Length limits
 - Game Boy values: launch names, argument text, paths and shell input lines
   are at most 37 bytes. An edition may allow more through the named constants
@@ -514,7 +523,7 @@ asks the console for its width instead of hard-coding 20 or 80.
 Builder note: C-039 and C-043 make the scaled canvas a stopgap until the PC has
 its native mode. At 3x the canvas is 480x432 at (80, 24) on 640x480.
 
-#### C-022e GBUI behaviour and controls
+#### C-022f GBUI behaviour and controls
 GBUI is a userspace library (`c_sdk/sdcc/gbui.h`). It adds no syscall. The
 same library source runs on both editions. Positions are relative to the
 content area (`gfx_area`, C-051), which is at least 20×18 cells; the numbers
@@ -527,7 +536,8 @@ in brackets are for 20×18.
   on the rest (0–13). Where a platform frame has title and close (Compact and
   Desktop mode, C-043), that edition's `gbui_window` hands the title to the
   frame and paints nothing, and `gbui_close` reports the frame's close.
-  Whether row 0 stays in Game Boy mode is OQ-14.
+  In Game Boy mode apps keep row 0 (name, unsaved mark, Close) until Desk's
+  own bars can stay on screen around a running app (owner, OQ-14).
 - `gbui_dialog` is an 18×7 overlay, centred (rows 5–11, columns 1–18). It
   returns 0 for accept, 1 for cancel and -1 for an error. Clicks outside it
   are ignored. The caller redraws whatever it covered. `ui_notice` puts its
@@ -795,14 +805,18 @@ in the owner session's queue.
 | PC | Packs shared sources as `args` and `formattest`, and its loader example as `hello` | C-007 | Queued: P4g |
 | PC | Children start with console descriptors 0–2, not empty ones | C-017 | Later; shared apps must not depend on it |
 | PC | `topworker` is not packed | C-031 | Queued: P4g |
-| GBC, PC | `gbui_window` draws a title row in Game Boy mode, where the GUI guide has no inner title bar but two Desk bars around the app | C-022, C-043 | Waits for the owner: OQ-14 |
 | PC | `gbunix.h` has no `GB_COPY_MAX` | C-044, C-056 | Queued: P4g |
 | GBC | `filecopy` still has the literal 65,520-byte copy limit; `pwd` has a literal 256-byte buffer (low priority) | C-044 | `filecopy`: after the PC header defines `GB_COPY_MAX` |
 | GBC | `memory.h` is a shared header with handheld calls; `gbtop` uses it | C-023 | Later, needs measuring |
 
 ### Accepted differences
 
-Reasons and detail are in `x86/docs/PLATFORM-DIFFERENCES.md`:
+Both editions differ from the GUI guide (C-022, C-043; owner, OQ-14):
+`gbui_window` draws a title row in Game Boy mode, where the guide has no inner
+title bar but two Desk bars around the app. Apps keep the row until Desk's own
+bars can stay on screen around a running app; then it is looked at again.
+
+The PC differs from the Game Boy. Reasons and detail are in `x86/docs/PLATFORM-DIFFERENCES.md`:
 fault status 255; the kernel fallback shell (starts at `/`, 72-byte line);
 packed names up to 15 characters for PC-internal files; no `/bin` or `/rom`;
 fast floppy mode and `C:\TanuX`; `reboot` without `yes`; power-off methods and
@@ -816,27 +830,25 @@ x 400.
 
 - **OQ-13: `ls -l`.** Today it prints one name per line with no sizes, unlike
   Unix, where `-l` is the long listing. Keep it, or add sizes?
-- **OQ-14: the title row of apps in Game Boy mode.** The GUI guide wants no
-  inner title bar there, because the app sits between Desk's top and bottom
-  bars. Today those bars are gone while an app runs, so row 0 (title and
-  Close) is the only place that shows the app or file name, the Notes `*` for
-  unsaved changes, and a Close to click. The guide and the mockup do not show
-  a running app. Choices: (a) keep row 0 until Desk's bars stay on screen
-  around an app; (b) remove it now: one more content row, B closes, and the
-  name and `*` need another place; (c) draw Desk's two bars around apps, which
-  leaves 16 rows. The builder recommends (a). Nothing changes until you answer.
 
 Decided (full text in the archive): OQ-1 C-002 covers all of `c_sdk/`; OQ-2
 replaced by the keyboard-first mapping (C-012); OQ-3 PC chord keys (C-013);
 OQ-4 `man` waits for Desk on the PC; OQ-5 fault status 255; OQ-6 one shared
 release number (C-027), approved and closed; OQ-7 keep both parity documents;
 OQ-8 G-Shell starts in `/home`; OQ-9 config format; OQ-10 pager names; OQ-11
-`fast` floppy mode by default; OQ-12 splash ring in navy.
+`fast` floppy mode by default; OQ-12 splash ring in navy; OQ-14 (AJ,
+2026-12-25) choice (a): apps keep the title row (name, unsaved mark, Close) in
+Game Boy mode until Desk's own bars can stay on screen around a running app;
+then it is looked at again (C-022).
 
 ## Change log
 
 Newest first. Entries up to 2026-12-24 are in the archive.
 
+- 2026-12-25 (owner decision OQ-14): C-022e → C-022f. Choice (a): the title
+  row of apps stays in Game Boy mode for now. Documentation only.
+- 2026-12-25 (GBC SDK examples leave the ROM): new C-057. 13 programs are built
+  but no longer in the Game Boy ROM, which frees 13 program IDs.
 - 2026-12-25 (GBC Desk page counter and layout): C-034b → C-034c, C-051b →
   C-051c. Desk's counter shows pages (`1/1`), not processes. Desk follows
   `gfx_area`, and `curses.h` follows `gb_console_size`.

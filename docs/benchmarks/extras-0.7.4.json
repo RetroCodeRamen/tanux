@@ -1,0 +1,26 @@
+{
+ "schema": "gbunix-step-sizes/1",
+ "step": "SDK examples leave the ROM (contract C-057), 2026-12-25",
+ "source": "dist/ROM-MANIFEST.json and dist/*-LAYOUT.json from build.py before and after the change to kernel/rompack.py; GBX sizes from rebuild_factory",
+ "profiles": "one 262144-byte ROM image serves both cartridge profiles (128K and 32K SRAM); both boot and pass tests/test_extras_pyboy.py",
+ "moved": ["allocdemo", "bankdemo", "bigdemo", "cbank", "cblock", "cfile", "filedemo", "fmtdemo", "sddata", "sdfmt", "sdstream", "streamdemo", "termdemo"],
+ "kept_demonstrations": {
+  "fardemo": "only segmented (GBX6) program loaded from ROM in the shipped image (test_romfs)",
+  "procdemo": "cooperating process pair from an empty save (test_romfs, test_processes)"
+ },
+ "rom": {
+  "before": {"rom_bytes": 262144, "index_bytes": 1388, "payload_bytes": 140785, "padding_bytes": 68035},
+  "after": {"rom_bytes": 262144, "index_bytes": 1128, "payload_bytes": 118458, "padding_bytes": 90622}
+ },
+ "kernel_free_bytes": {
+  "before": {"fixed": 825, "mapped": 88, "service_bank": 5283},
+  "after": {"fixed": 812, "mapped": 88, "service_bank": 5283},
+  "note": "838 fixed after the examples left; the save layout stamp in kernel/kernel_boot.py (2026-12-26) uses 26"
+ },
+ "factory_id_headroom": {
+  "rule": "kernel/build.py: TOTAL = 112 ordinary records + 64 ROM nodes + factory files; VIEW_TOTAL = TOTAL + 9 must stay below ROOT 255; at most 69 factory files",
+  "before": {"factory_files": 69, "TOTAL": 245, "VIEW_TOTAL": 254, "ids_left": 0},
+  "after": {"factory_files": 56, "TOTAL": 232, "VIEW_TOTAL": 241, "ids_left": 13}
+ },
+ "arena": "no program was changed: every GBX has the same size as before, so every program needs the same memory (docs/benchmarks/memory-cat-0.7.4.json)"
+}

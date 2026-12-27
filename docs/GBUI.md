@@ -25,9 +25,10 @@ tokens rather than raw colours. Where today's GBUI differs, see the
   content area on another platform. The area is at least 20 x 18 cells. The
   numbers below are for 20 x 18.
 
-Open: the title row from `gbui_window`. The guide has no inner title bar in
-Game Boy mode, but it assumes that Desk's bars stay around the app, which
-they do not today. The row stays until the owner decides (contract OQ-14).
+The title row from `gbui_window`: the guide has no inner title bar in Game Boy
+mode, but it assumes that Desk's bars stay around the app, which they do not
+today. The owner decided (contract C-022, OQ-14) that apps keep the row (name,
+unsaved mark, Close) until those bars can stay on screen around a running app.
 Apps must use `gbui_window` and `gbui_close` for it, never draw or test row 0
 themselves, and start their content on row 1. A platform with window frames
 can then replace those two functions without changing an app.
@@ -233,7 +234,9 @@ and open descriptors. Empty-directory checks, A8 redo and root/virtual
 restrictions are unchanged. This is a narrowly justified kernel fix,
 not another kernel-space consolidation phase.
 
-The new catalog reaches the former flag/probe collision at BFFF. Overlay indices 127 onward now spill into BDD6..BDFE (since 0.7.5 notesmenu at index 129 uses BDD8, since C-054 the pager pg at index 130 uses BDD9, and since C-055 reboot and shutdown use BDDA and BDDB, shutdown at index 132 being the last factory entry; the spill rule itself is unchanged); BDFF and BFFF remain reserved for boot and diagnostic probes at byte 511 of data banks. Every probe write boundary is checked on fully allocated SRAM with a live spill flag. **No VFS ID remains before the root sentinel** (measured in the C-055 step): 112 ordinary records + 64 ROM nodes + 69 factory files = TOTAL 245, and the 9 `/rom` view aliases end at `VIEW_TOTAL` = 254, the largest value `kernel/build.py` accepts below ROOT (255). The spill bytes are not the limit (35 of BDD6..BDFE are still free). A 70th factory program needs a namespace change first (for example 16-bit VFS IDs or fewer view aliases), which is a kernel decision and possibly a GBUFS-layout one.
+Overlay flag indices 127 onward spill into BDD6..BDFE, so that BFFF is never a live flag. The 56 programs in the ROM use indices 64 to 119 and none of them spills; the 64th program will be the first to use a spill byte. BDFF and BFFF remain reserved for boot and diagnostic probes at byte 511 of data banks. Every probe write boundary is checked on fully allocated SRAM with a live flag, both on the shipped ROM and, with a live spill flag, on a test-only ROM that packs all 69 programs (`tests/test_full_pack.py`).
+
+**13 file IDs are free** (contract C-057): 112 ordinary records + 64 ROM nodes + 56 factory programs = TOTAL 232, and the 9 `/rom` view aliases end at `VIEW_TOTAL` = 241. The largest value `kernel/build.py` accepts is 254, below ROOT (255), so the ROM takes at most 69 programs (`FACTORY_MAX` in `kernel/rompack.py`). Before the 13 SDK examples left the ROM, all 69 IDs were in use. A 70th program needs a namespace change first (for example 16-bit VFS IDs or fewer view aliases), which is a kernel decision and possibly a GBUFS-layout one.
 
 Physical handheld acceptance is still required. See the
 [engineering results](GBUI-RESULTS-0.7.4.md).

@@ -1,7 +1,8 @@
 """Actual machine-code transaction and path lifecycle regressions."""
 from tools.version import VERSION as _TV, BANNER as _TB, BOOT_VERSION as _BV
 from pathlib import Path
-from tests.test import CPU
+from tests.test import CPU,rom
+from tools.memory_inventory import rom_names
 from tests.test_slice import abi
 from tests.test_chains import read,seek
 from tools.save_tool import inspect,import_file,DIRMAP,flag_offset,FACTORY_END,N
@@ -66,13 +67,15 @@ assert call(c,0x3123,'/usr','rom')==65535
 assert call(c,0x311a,'/dev/zero')==65535
 assert call(c,0x3123,'/proc','system')==65535
 valid(c);c=CPU(c.sram).boot();assert content(c,'/usr/bin/gsh')==old
-# Last factory entry (shutdown since C-055; pg in C-054; notesmenu in 0.7.5) spills into BDDB; BFFF remains probe
-# scratch. Boot and factory-view reads must respect the same persistent visibility flag without using it as probe scratch.
-assert call(c,0x311a,'/usr/bin/shutdown')==0 and c.sram[flag_offset(FACTORY_END-1)]==1
+# Last factory entry: a direct flag below BFFF, or a spill byte once more than 63 programs are in the ROM
+# (BDDB with all 69 IDs in use: test_full_pack runs this module that way); BFFF remains probe scratch. Boot and factory-view reads must respect the same persistent visibility flag without using it as probe scratch.
+programs=rom_names(rom);last=programs[-1]
+assert N+64+len(programs)==FACTORY_END
+assert call(c,0x311a,'/usr/bin/'+last)==0 and c.sram[flag_offset(FACTORY_END-1)]==1
 c=CPU(c.sram).boot()
-assert c.sram[flag_offset(FACTORY_END-1)]==1 and content(c,'/usr/bin/shutdown') is None
-assert content(c,'/rom/usr/bin/shutdown')==Path('apps/shutdown').read_bytes()
-assert call(c,0x311d,'/usr/bin/shutdown')==0 and c.sram[flag_offset(FACTORY_END-1)]==2
+assert c.sram[flag_offset(FACTORY_END-1)]==1 and content(c,'/usr/bin/'+last) is None
+assert content(c,'/rom/usr/bin/'+last)==Path('apps/'+last).read_bytes()
+assert call(c,0x311d,'/usr/bin/'+last)==0 and c.sram[flag_offset(FACTORY_END-1)]==2
 valid(c)
 assert replace(c,'/boot/version',b'wrong',b'not same')==65533
 assert replace(c,'/boot/version',b'edited',version)==0
@@ -201,7 +204,8 @@ for label,s,fn in [
     ('multi-block copy up',blank,lambda c:call(c,0x3120,'/usr/bin/gsh',0)),
     ('factory truncate',blank,lambda c:call(c,0x3120,'/usr/bin/gsh',1)),
     ('factory unlink',blank,lambda c:call(c,0x311a,'/boot/version')),
-    ('spill flag unlink',blank,lambda c:call(c,0x311a,'/usr/bin/guidemo')),
+    # The program with the first spill byte (always so in test_full_pack), or guidemo when every flag is direct.
+    ('spill flag unlink' if len(programs)>63 else 'program flag unlink',blank,lambda c:call(c,0x311a,'/usr/bin/'+(programs[63] if len(programs)>63 else 'guidemo'))),
     ('shadow unlink',import_file(bytearray(blank),'version',b'x'*900,113),lambda c:call(c,0x311a,'/boot/version')),
     ('factory rename',blank,lambda c:call(c,0x3123,'/usr/bin/sdhello','renamed')),
     ('directory rename',blank,lambda c:call(c,0x3123,'/boot','startup')),

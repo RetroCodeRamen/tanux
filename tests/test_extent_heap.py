@@ -69,7 +69,8 @@ with TemporaryDirectory() as td:
     p=Path(td)/'heaptest.c';p.write_text(source)
     leader=pack_leader(build(p,sys.argv[1] if len(sys.argv)>1 else 'sdcc'))
 save=CPU().boot().sram
-for n,b in [('heaptest',leader),('hworker',heap),('hcompact',compact)]:save=import_file(save,n,b,117)
+# allocdemo is not in the ROM (C-057): install the built GBX in /usr/bin.
+for n,b in [('heaptest',leader),('hworker',heap),('hcompact',compact),('allocdemo',Path('apps/allocdemo').read_bytes())]:save=import_file(save,n,b,117)
 c=CPU(save).boot();out=c.command('heaptest');assert out in ('A\nHeap OK','AHeap OK'),out
 assert c.wbank==1 and not any(c.m[T.BANK+i] for i in range(1,T.NDESC))
 print('PASS: native ordinary child allocates during first dispatch, preserves heap across yield, compact refusal and exit reclamation')

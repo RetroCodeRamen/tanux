@@ -6,7 +6,7 @@ Without a usable SDCC only the offline tests run, and the compiler-backed
 cases are reported as SKIP (never as PASS).
 """
 from pathlib import Path
-import hashlib, json, shutil, sys, unittest
+import hashlib, json, shutil, sys, tempfile, unittest
 from tools import memory_inventory as mi
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -336,13 +336,53 @@ class Extents(unittest.TestCase):
 class Catalog(unittest.TestCase):
     def test_coverage(self):
         names = set(mi.recipe_names())
-        gbx = {p.name for p in (ROOT / 'apps').iterdir() if p.is_file() and p.read_bytes()[:3] == b'GBX'}
-        self.assertEqual(names, gbx)
-        self.assertEqual(len(gbx), mi.CURRENT_PROGRAMS)
-        manifest = {f['name'] for f in json.loads((ROOT / 'dist' / 'ROM-MANIFEST.json').read_text())['files']}
-        self.assertEqual(manifest, gbx)
+        from kernel.rompack import EXTRAS
+        self.assertLessEqual(EXTRAS, names)      # still built
+        mi.check_names(names, apps=mi.gbx_names(ROOT / 'apps'))
+        manifest = json.loads((ROOT / 'dist' / 'ROM-MANIFEST.json').read_text())['files']
+        mi.check_names(names - EXTRAS, manifest=[f['name'] for f in manifest])
         for n in names | set(mi.HOOKS):
             self.assertIn(n, mi.CATEGORY, n)
+
+    def test_added_program(self):
+        # One more program passes everywhere with no count to change ...
+        from kernel.rompack import EXTRAS, FACTORY_MAX, plan
+        added = 'newprog'
+        self.assertNotIn(added, mi.recipe_names())
+        mi.SDCC_PLAIN[added] = 'sdcc/newprog.c'
+        self.addCleanup(mi.SDCC_PLAIN.pop, added, None)
+        names = mi.recipe_names()
+        factory = set(names) - EXTRAS
+        with tempfile.TemporaryDirectory() as td:
+            data = (ROOT / 'apps' / 'true').read_bytes()
+            if len(factory) > FACTORY_MAX:       # the ROM is full: make room for one
+                (dropped,) = sorted(factory - {added})[:len(factory) - FACTORY_MAX]
+                names.remove(dropped)
+                factory.remove(dropped)
+            for n in names:
+                (Path(td) / n).write_bytes(data)
+            _, archive, manifest = plan(td)
+            packed = [f['name'] for f in manifest['files']]
+            mi.check_names(names, apps=mi.gbx_names(td))
+            mi.check_names(factory, manifest=packed, ROM=mi.rom_names(bytes(0x8000) + archive))
+        # ... and a list without it, with it twice or with a stray name fails.
+        for bad, msg in [([n for n in packed if n != added], 'manifest: missing newprog'),
+                         (packed + [added], 'manifest: duplicate newprog'),
+                         (packed + ['stray'], 'manifest: unexpected stray')]:
+            with self.assertRaises(ValueError) as cm:
+                mi.check_names(factory, manifest=bad)
+            self.assertEqual(str(cm.exception), msg)
+        mi.SDCC_ARGV[added] = 'sdcc/newprog.c'
+        self.addCleanup(mi.SDCC_ARGV.pop, added, None)
+        with self.assertRaisesRegex(ValueError, 'duplicate recipe names: newprog'):
+            mi.recipe_names()
+
+    def test_report_names(self):
+        row = '"%s": {"family": "%s"}'
+        text = '{"executables": {' + ', '.join([row % ('a', 'cc'), row % ('h', 'hook')]) + '}}'
+        self.assertEqual(mi.report_names(text), ['a'])
+        with self.assertRaisesRegex(ValueError, 'report: duplicate a'):
+            mi.report_names(text.replace('"h"', '"a"'))
 
     def test_flags_match_family(self):
         want = {**{n: 1 for n in [*mi.SDCC_PLAIN, *mi.SDCC_ARGV] if n not in mi.LEADERS},
@@ -363,10 +403,16 @@ class Catalog(unittest.TestCase):
         r = json.loads(path.read_text())
         self.assertTrue(r['totals']['all_match_committed'])
         self.assertTrue(r['totals']['all_match_rom_manifest'])
-        # Baselines before notes hold 64 programs, later ones and the current
-        # report 66.
-        want = mi.CURRENT_PROGRAMS if current else mi.BASELINE_PROGRAMS_BY_REPORT.get(path.name, mi.BASELINE_PROGRAMS)
+        # Frozen baselines keep the program count of their time. The current
+        # report must hold exactly the programs that have a build recipe.
+        names = mi.report_names(path.read_text())
+        want = len(mi.recipe_names()) if current else mi.BASELINE_PROGRAMS_BY_REPORT.get(path.name, mi.BASELINE_PROGRAMS)
         self.assertEqual(r['totals']['gbx_executables'], want)
+        if current:
+            from kernel.rompack import EXTRAS
+            mi.check_names(mi.recipe_names(), report=names)
+            self.assertEqual(r['totals']['rom_manifest_entries'], len(set(names) - EXTRAS))
+            self.assertEqual(r['totals']['sdk_examples_not_in_rom'], sorted(EXTRAS))
         for n, rec in r['executables'].items():
             if current:
                 self.assertEqual(hashlib.sha256((ROOT / 'apps' / n).read_bytes()).hexdigest(), rec['sha256'], n)

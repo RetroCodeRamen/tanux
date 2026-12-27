@@ -519,23 +519,32 @@ Do not give `/dev/zero` to a program that reads until the end: it never ends.
 
 ### 11.5 Developer examples
 
-These show the SDK; most just print a few lines. Multi-bank and prelinked demos such as `procdemo` need the ROM monitor outside persistent background mode; not every example runs inside G-Shell.
+These show the SDK; most just print a few lines. Demos such as `fardemo` and `procdemo` may need the ROM monitor outside persistent background mode; not every example runs inside G-Shell.
 
 | Command | Example of |
 |---|---|
 | `sdhello`, `hello`, `chello` | Hello world (SDCC, native assembly, host C subset) |
 | `sdargs [ARG …]`, `args` | Argument passing: `sdargs` prints the count, then each argument |
+| `readline` | Line input |
+| `fardemo` | Segmented (GBX6) multi-bank program with far calls |
+| `procdemo` | Process IPC (needs the ROM monitor) |
+
+**Examples that are no longer in the ROM.** After 0.7.4.2, 13 examples left the ROM to make room for new commands. Without an installed copy, the name prints `Command not found` (status 2), and a script that uses it stops with `sh: command failed`. Every build still creates the programs in the `apps/` folder of the source tree. To use one, install its file as described in section 8, for example `python3 -m tools.save_tool import old.sav apps/sdfmt sdfmt new.sav --local-bin`.
+
+| Not in the ROM | Example of |
+|---|---|
 | `sddata`, `sdfmt`, `fmtdemo` | Initialized data; number formatting |
 | `sdstream`, `streamdemo` | Byte streams |
-| `readline`, `termdemo` | Line input; full-screen terminal drawing |
+| `termdemo` | Full-screen terminal drawing |
 | `cfile`, `filedemo`, `cblock` | File and block I/O |
 | `allocdemo`, `bankdemo`, `bigdemo` | Bump allocator; banked workspace; large image |
-| `cbank`, `fardemo` | Segmented (GBX6) multi-bank programs and far calls |
-| `procdemo` | Process IPC (needs the ROM monitor) |
+| `cbank` | Segmented (GBX6) multi-bank C program |
+
+**Saves from an earlier build do not work with this build.** Start with a fresh save. The internal numbers of the factory programs changed, and a save records removed, renamed or edited factory programs by number. The Game Boy therefore refuses such a save: it stops at `Save/RAM mismatch.`, `Use a fresh save.`, `Old data unchanged.` and does not change the save. `save_tool` refuses it too, with `Save is from a build with other program IDs; use a fresh save`. To get your files back, keep the old save and use it with the ROM that made it. A later build that adds, removes or reorders factory programs refuses the saves of this one in the same way.
 
 GUI programs choose colours with the `GFX_PAL_*` palette tokens in `c_sdk/sdcc/gfx.h`, never raw palette numbers ([Graphics](GRAPHICS.md#palette-tokens-c-043), C-043). They take the size of their drawing area from `gfx_area(GFX_AREA_W/H/COLS/ROWS)`, not from the numbers 160, 144, 20 or 18. On the Game Boy that is always the whole 160 × 144 screen (20 × 18 cells) ([Graphics](GRAPHICS.md#content-area-c-051), C-051). Nothing on screen changes. The Desk pointer still stops at the screen edges, and the About and Tasks click areas are the same as before. The GBUI title row, dialogs, status line, text area and character picker, the rows of Notes, and Desk's panels, wallpaper and About card follow the same size (C-022, C-051); they also look and work as before. In programs that use `curses.h`, `LINES` and `COLS` are the size of the text screen (18 and 20 on the Game Boy); do not use them as array sizes.
 
-The [factory program catalog](PROGRAM-CATALOG.md) lists all 69 programs with sizes; [utility provenance](../c_sdk/PORTS.md) lists differences from FUZIX.
+The [factory program catalog](PROGRAM-CATALOG.md) lists the 56 programs in the ROM and the 13 examples outside it, with sizes; [utility provenance](../c_sdk/PORTS.md) lists differences from FUZIX.
 
 ### 11.6 ROM monitor commands
 

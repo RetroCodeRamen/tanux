@@ -1,7 +1,8 @@
 """Verify the documented ABI slots and factory catalog against compiled bytes."""
 from pathlib import Path
 import re,json
-from kernel.rompack import verify
+from kernel.rompack import verify,EXTRAS,FACTORY_MAX
+from tools import memory_inventory as M
 ROOT=Path(__file__).resolve().parents[1]
 manifest=json.loads((ROOT/'dist/ROM-MANIFEST.json').read_text())
 # The ROM under test is this tree's build (contract C-027f P6), not the
@@ -28,7 +29,7 @@ for k,(i,name,kind,label,_) in enumerate(S.EXTENDED):
     assert (w>>15)==(kind=='service') and (kind=='service' or w==symbols[label]),(name,hex(w))
 assert not S.stale(),S.stale()
 modes={'Normal':0,'Compact':1,'Prelinked pair':2,'Group leader':3,'Segmented':0}
-catalog={}
+catalog=[]
 for l in (ROOT/'docs/PROGRAM-CATALOG.md').read_text().splitlines():
     cells=[x.strip() for x in l.strip('|').split('|')]
     if len(cells)!=5 or cells[-1] not in modes:continue
@@ -42,10 +43,19 @@ for l in (ROOT/'docs/PROGRAM-CATALOG.md').read_text().splitlines():
         image=parse(data)
         assert image.extra_banks+1==int(banks) and image.kind==modes[mode],name
     assert len(data)==int(size.replace(',','')),name
-    catalog[name]=len(data)
+    catalog.append(name)
     assert header_offsets(data) and all(data[o]==S.SYSCALL_ABI for o in header_offsets(data)),(name,'ABI byte')
-assert set(catalog)=={f['name'] for f in manifest['files']}
-# 66 since notes and notesmenu (0.7.5 graphical editor) joined the catalog,
-# 67 since the shared pager pg (C-054); 69 since reboot and shutdown (C-055).
-assert verify(rom,manifest,ROOT/'apps')==len(catalog)==69
-print('PASS: %d compiled direct slots, gate at %04X with %d extended IDs, and 69 compiled/cataloged factory executables built for ABI %d'%(len(S.DIRECT),S.GATE,len(S.EXTENDED),S.SYSCALL_ABI))
+# The build recipes say which programs must exist; EXTRAS (C-057) are built but
+# not in the ROM. Every list must hold exactly those names, each once.
+recipes=M.recipe_names()
+M.check_names(recipes,apps=M.gbx_names(ROOT/'apps'),catalog=catalog,
+              report=M.report_names((ROOT/'docs/benchmarks'/M.CURRENT_REPORT).read_text()))
+assert EXTRAS<=set(recipes),EXTRAS-set(recipes)
+factory=set(recipes)-EXTRAS
+M.check_names(factory,manifest=[f['name'] for f in manifest['files']],ROM=M.rom_names(rom))
+# The catalog's second table lists exactly the examples that are not in the ROM.
+examples=(ROOT/'docs/PROGRAM-CATALOG.md').read_text().split('## SDK examples')[1]
+M.check_names(EXTRAS,examples=re.findall(r'^\| (\w+) \|.*\| (?:%s) \|$'%'|'.join(modes),examples,re.M))
+packed=verify(rom,manifest,ROOT/'apps')     # also refuses more than FACTORY_MAX
+assert packed==len(factory)
+print('PASS: %d compiled direct slots, gate at %04X with %d extended IDs, and %d factory executables plus %d SDK examples compiled/cataloged for ABI %d; %d of %d program IDs free'%(len(S.DIRECT),S.GATE,len(S.EXTENDED),packed,len(EXTRAS),S.SYSCALL_ABI,FACTORY_MAX-packed,FACTORY_MAX))
