@@ -803,7 +803,7 @@ in the owner session's queue.
 | PC | Packs shared sources as `args` and `formattest`, and its loader example as `hello` | C-007 | Queued: P4g |
 | PC | Children start with console descriptors 0–2, not empty ones | C-017 | Later; shared apps must not depend on it |
 | GBC, PC | `gbui_window` draws a title row in Game Boy mode, where the GUI guide has no inner title bar but two Desk bars around the app | C-022, C-043 | Waits for the owner: OQ-14 |
-| GBC | `filecopy` still has the literal 65,520-byte copy limit; `pwd` has a literal 256-byte buffer (low priority) | C-044 | `filecopy`: queued with File utilities; the PC header defines `GB_COPY_MAX` |
+| GBC | `filecopy` still has the literal 65,520-byte copy limit; `pwd` has a literal 256-byte buffer (low priority) | C-044 | `filecopy`: ready, both headers define `GB_COPY_MAX` |
 | GBC | `fileview.c` knows only Game Boy GBX headers, so Files offers no Run for PC programs | C-002, C-003 | Requested in the PC notes, 2026-12-25 |
 | GBC | `memory.h` is a shared header with handheld calls; `gbtop` uses it | C-023 | Later, needs measuring |
 
