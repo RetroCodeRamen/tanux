@@ -194,7 +194,7 @@ rule. Packed names:
 | `sdhello` | `c_sdk/sdcc/hello.c` | Packed as `sdhello` because `hello` remains the P3c loader example |
 | `termdemo` | `c_sdk/sdcc/termdemo.c` | Uses the `curses.h` shim |
 | `formattest` | `c_sdk/sdcc/formattest.c` | Needs `snprintf` and `%X` |
-| `topworker` | `c_sdk/sdcc/gbtop_worker.c` | Endless `send`/`sleep` loop, a job for `gbtop` to show; the PC has no mailbox yet, so `send` fails and the program ignores that |
+| `topworker` | `c_sdk/sdcc/gbtop_worker.c` | Endless `send`/`sleep` loop, a job for `gbtop` to show; the PC supports a one-byte mailbox |
 
 A parent that
 exits or faults cancels its live children at once. Packed PC-only
@@ -231,7 +231,7 @@ SDK mappings that mirror GBC C semantics:
 | `gb_input_read` | `input_read` 60 | 0 or `-1` |
 | `sleep_ticks` | `sleep` | 0 or `-1` |
 | `proc_signal` | `proc_signal` | 0 or M4a `-1`..`-4`; catch/pending use pid 0 |
-| `send` / `recv` / `recv_wait` / `peer_status` | not built yet | `-1` |
+| `send` / `recv` / `recv_wait` / `peer_status` | int 0x80 calls 61–64 | 0 or byte/status; -1 on failure |
 | `mem_info` | `mem_info` | bank 0 is kernel; other banks free |
 | `gb_init_switch` | still `-EPERM` | `-1` |
 
@@ -545,9 +545,12 @@ refused, and two `topworker` jobs in `gbtop`.
 `TanuX PC manual (pre-1.0)` and to carry no pager test text, and
 requires `q` to return to G-Shell.
 This jobs slice adds `proc_signal` as PC `int 0x80` call 52. Next
-free PC number is 53. `send`, `recv`, `recv_wait`, and `peer_status`
-are declared so unchanged `procdemo.c`, `proc_root.c`, and
-`proc_peer.c` compile; those mailbox calls currently return `-1`.
+free PC number after the mailbox extension is 65. `send`, `recv`,
+`recv_wait`, and `peer_status` implement a one-byte inbox per user identity.
+The unchanged `procdemo.c` uses dynamic PIDs; the unchanged legacy
+`proc_root.c` and `proc_peer.c` assume PIDs 1 and 2, incompatible with PC
+PID 1 (kernel). The PC returns -1 for an unresolvable mailbox wait when
+no task can progress; GBC status-125 cancellation is still outstanding.
 Packed names `procdemo`, `proc_root`, `proc_peer`, and PC-only
 `jobloop` ship on the ramdisk. `make -C x86 test` includes
 `x86/tests/jobs.sh`, which starts `jobloop &`, requires the prompt
@@ -619,8 +622,8 @@ out of programs that do not call them. The 320 KiB ramdisk
 window ends where VGA scrollback starts at `0x00090000`.
 PC-only `display_info` is `int 0x80` call 53. PC-only `input_info`
 is call 54. PC-only `store_info` is call 55. Next free PC number
-is 61 (56 is `console_size`, 57–59 the graphics canvas, 60
-`input_read`).
+is 65 (56 is `console_size`, 57–59 the graphics canvas, 60
+`input_read`, 61–64 the mailbox calls).
 
 `void *malloc(unsigned int n)` in `stdlib.h` follows the Game Boy
 call (`c_sdk/runtime.c` `malloc`, `kalloc`, `docs/ABI.md` raw

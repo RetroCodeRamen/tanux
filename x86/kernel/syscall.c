@@ -466,15 +466,15 @@ static int32_t sys_readdir(uint32_t index, uint32_t buf, uint32_t namelen)
  * 4 blocked on a pipe or staged, 5 waiting for a child, 6 sleeping. */
 static uint8_t gbc_state(uint32_t pid, int state)
 {
-    static const uint8_t map[8] = {
+    static const uint8_t map[9] = {
         [USER_IDENT_READY] = 3, [USER_IDENT_RUNNING] = 2,
         [USER_IDENT_SLEEPING] = 6, [USER_IDENT_WAITING] = 5,
-        [USER_IDENT_BLOCKED] = 4,
+        [USER_IDENT_BLOCKED] = 4, [USER_IDENT_RECV] = 4,
     };
 
     if (state == USER_IDENT_READY && user_proc_staged_pid(pid))
         return 4;
-    return map[state & 7];
+    return state >= 0 && state < 9 ? map[state] : 0;
 }
 
 int syscall_dispatch(uint32_t nr, uint32_t ebx, uint32_t ecx, uint32_t edx,
@@ -690,6 +690,8 @@ int syscall_dispatch(uint32_t nr, uint32_t ebx, uint32_t ecx, uint32_t edx,
         if (ecx == 0u) {
             /* G-Shell treats 0 as done and any non-zero as live. */
             rc = gbc_state(ebx, state);
+        } else if (ecx == 3u) {
+            rc = user_proc_mail_full(ebx);
         } else if (ecx == 4u) {
             rc = status;
         } else if (ecx == 7u) {
@@ -1243,6 +1245,26 @@ int syscall_dispatch(uint32_t nr, uint32_t ebx, uint32_t ecx, uint32_t edx,
 
     case SYS_INPUT_READ:
         rc = event_read(ebx, ecx);
+        break;
+
+    case SYS_SEND:
+        rc = user_proc_mail_send(ebx, ecx);
+        break;
+
+    case SYS_RECV:
+        rc = user_proc_mail_recv();
+        break;
+
+    case SYS_RECV_WAIT:
+        rc = user_proc_mail_recv();
+        if (rc < 0 && sched_active()) {
+            sched_mail_block();
+            rc = user_proc_mail_recv();
+        }
+        break;
+
+    case SYS_PEER_STATUS:
+        rc = user_proc_peer_status();
         break;
 
     default:

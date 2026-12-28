@@ -194,8 +194,8 @@ test boots the floppy image, runs `run spawn`, and requires:
   exposes `kill` through `proc_signal`. `proc_kill_gen` reports
   143. A SIGKILL default action reports 137. `proc_info` answers for
   any held PID so G-Shell can filter jobs by parent. Mailbox
-  `send` / `recv` / `recv_wait` are declared for packed `procdemo`
-  sources and currently return `-1`
+  `send` / `recv` / `recv_wait` now support packed `procdemo`;
+  see the compatibility and deadlock limits below
 - Boot trap stack and each process trap stack are 4 KiB; the C kernel
   stack after BSS remains 16 KiB. Nest depth is bounded by the five-slot
   table. The 4 KiB kernel-stack high-water mark is unmeasured
@@ -208,3 +208,14 @@ test boots the floppy image, runs `run spawn`, and requires:
 - An exiting process still calls the global tile-console leave path
 - SM83 GBX binaries still do not run natively
 - QEMU is not ThinkPad validation
+
+
+### Mailbox IPC (P4c2)
+Use `send(pid, byte)`, `recv()` and `recv_wait()`; a full inbox never
+overwrites the pending byte. `proc_info(pid, PROC_MAIL)` reports occupancy.
+The PC does not virtualize PIDs for legacy fixtures. `procdemo` is the
+portable test. Packed `sched` checks `proc_info(pid, PROC_EXIT)` for its
+mailbox child, requires `peer_status()==7` only when it is a session root,
+and requires `-1` when nested under G-Shell. Use `make -C x86 sched-test`
+for QEMU validation of G-Shell `sched` and `procdemo` with prompt recovery,
+then the kernel-shell direct checks. QEMU is not ThinkPad validation.

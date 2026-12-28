@@ -257,9 +257,14 @@ rule 6).
   G-Shell prompt stays alive. Delivery to a non-root foreground job
   is a later slice.
 - Packed `procdemo`, `proc_root`, and `proc_peer` compile from unchanged
-  `c_sdk/sdcc` sources. PC `send` / `recv` / `recv_wait` currently
-  return `-1`, so the IPC handshake does not complete. `proc_root` and
-  `proc_peer` also require PIDs 1 and 2; PC PID 1 is the kernel session.
+  `c_sdk/sdcc` sources. PC `send` / `recv` / `recv_wait` use one-byte
+  inboxes and `procdemo` exchanges 42/43 and collects exit 7. The legacy
+  fixtures still require PIDs 1 and 2; PC PID 1 is the kernel session.
+  Nested `peer_status()` under live G-Shell returns -1; a session-root
+  caller can observe the held child's exit 7. Inspect other children with
+  `proc_info(pid, PROC_EXIT)`.
+  GBC group deadlock status 125 is not implemented: PC returns -1 to one
+  blocked receiver when no runnable/sleeping process can progress.
 - Direct children of a PID-1 child may signal sibling jobs. The Game
   Boy also requires terminal ownership for that sibling rule. The PC
   does not track terminal ownership yet.

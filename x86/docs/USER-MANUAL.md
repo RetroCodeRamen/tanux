@@ -650,10 +650,10 @@ One example each. Diagnostic names are marked.
 | `hello` | `hello` | PC loader example. Prints argc and argv |
 | `fault` | `fault` | Diagnostic. Recovers with status 255 |
 | `spawn` | `spawn` | Diagnostic spawn/wait probe |
-| `sched` | `sched` | Diagnostic scheduler probe |
+| `sched` | `sched` | Diagnostic scheduler probe. Works from G-Shell and the kernel shell |
 | `jobloop` | `jobloop &` | Diagnostic looping job. Prints `jobloop: live`, then `jobloop: tick` while it runs |
 | `jobloop` | `jobloop PID` | Diagnostic SIGKILL helper. Prints `jobloop: killed` |
-| `procdemo` | `procdemo` | Relocatable IPC demo. Mailbox send/recv is not built on this image yet |
+| `procdemo` | `procdemo` | Relocatable IPC demo. Exchanges bytes 42/43 and collects peer exit 7 |
 | `proc_root` | `proc_root` | Prelinked IPC root. This image's PID 1 is the kernel session, so the Game Boy start check fails |
 | `proc_peer` | `proc_peer` | Prelinked IPC peer. Same PID 1/2 assumption as `proc_root` |
 | `nest` | `nest` | Diagnostic nested-spawn probe |

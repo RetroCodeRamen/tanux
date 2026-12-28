@@ -96,8 +96,12 @@ process when one exists. `iret` restores the saved user flags.
 | 58 | `gfx_row` | y + x·256 + count·65536 | cells | — | 0 after setting canvas cells |
 | 59 | `gfx_show` | page | — | — | 0; page 1 shows the canvas, 0 the text screen |
 | 60 | `input_read` | mode | event | — | 0 after writing one 10-byte input event |
+| 61 | `send` | pid | byte (0–255) | — | 0 or -1 (invalid, self, kernel, exited, or full) |
+| 62 | `recv` | — | — | — | Byte or -1 if empty |
+| 63 | `recv_wait` | — | — | — | Byte, blocks while another task can progress; -1 on deadlock fallback |
+| 64 | `peer_status` | — | — | — | Held legacy peer's exit status, or -1 |
 
-Next free PC number is 61. `proc_signal` follows `docs/M4A-SIGNALS.md`
+Next free PC number is 65. `proc_signal` follows `docs/M4A-SIGNALS.md`
 at the C boundary: probe 0, SIGINT 2, SIGKILL 9, SIGTERM 15, catch
 `0x40`, pending `0x41`. Kernel results are the GBC `SIG_*` codes, not
 errno. `proc_kill_gen` stays forced termination with status 143. A
@@ -710,10 +714,27 @@ returns a null `FILE *`. `fgets` keeps the terminating newline.
 `stdin` reads the line-buffered keyboard path. No new
 `int 0x80` number was added. Redirected
 fd 1 is the overlay file installed by `stream_bind`. Next free
-PC number is 61. See [SDK-X86.md](SDK-X86.md).
+PC number is 65. See [SDK-X86.md](SDK-X86.md).
 
 SDK `malloc` has the results of the Game Boy `sys_alloc` (3033,
 `docs/ABI.md`) for an ordinary child: zeroed 16-byte steps, `NULL` for
 0 bytes or when the rest is too small, no `free`. On the PC it is not
 an `int 0x80` call: the heap is 4,080 bytes of the program's own BSS,
 so the loader clears it and exit reclaims it.
+
+
+### PC mailbox compatibility (P4c2 continuation)
+A user slot has a one-byte inbox and a full flag; 0 and 255 are both valid.
+`PROC_MAIL` (field 3) returns 0/1 for a held PID, -1 for missing; exit clears
+the inbox. Mail waits use a distinct scheduler state, reported as portable
+state 4, and cannot be woken by pipe traffic. If no runnable or sleeping
+identity can progress, the PC wakes a mailbox waiter with -1 rather than
+implementing GBC's status-125 group cancellation. The legacy peer lookup
+uses the top-level user root (a direct child of kernel PID 1) and its first
+held child; descendants see that user root, so `peer_status()` is `-1`
+while G-Shell is live. A session-root caller (parent PID 1) can observe
+the held peer's exit 7. Inspect other children with `proc_info(pid, PROC_EXIT)`.
+It does not translate PIDs.
+`proc_root` and `proc_peer` are fixed-PID GBC test fixtures and still need a
+shared fixture adaptation. `procdemo` uses actual parent/child identities.
+Ctrl+C foreground SIGINT and terminal ownership are not part of this change.

@@ -32,6 +32,7 @@
 #define USER_IDENT_SLEEPING   5
 #define USER_IDENT_WAITING    6
 #define USER_IDENT_BLOCKED    7 /* on an empty or full pipe */
+#define USER_IDENT_RECV       8 /* empty one-byte mailbox */
 
 #define USER_IDENT_STATUS_OK    0
 #define USER_IDENT_STATUS_FAULT 255 /* internal fault status, not a public signal */
@@ -189,6 +190,10 @@ int user_proc_can_kill(uint32_t caller, uint32_t pid);
 int user_proc_signal(uint32_t caller, uint32_t pid, uint32_t generation,
                      uint32_t sig);
 int user_proc_signals(uint32_t pid);
+int user_proc_mail_send(uint32_t pid, uint32_t value);
+int user_proc_mail_recv(void);
+int user_proc_mail_full(uint32_t pid);
+int user_proc_peer_status(void);
 int user_proc_set_name(const char *name);
 int user_proc_namechar(uint32_t pid, uint32_t index);
 int user_proc_snapshot(uint32_t pid, uint32_t *parent_out, uint32_t *gen_out,

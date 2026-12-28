@@ -21,6 +21,7 @@ int sched_wait_child(int pid, int *status_out);
 void sched_cooperate(void);
 /* Block the caller until user_proc_unblock (pipe.c). */
 void sched_block(void);
+void sched_mail_block(void);
 void sched_mark_staged(uint32_t pid);
 
 #endif

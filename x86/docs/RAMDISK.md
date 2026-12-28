@@ -178,7 +178,10 @@ may record P3a PASS.
 - Files slice packs unchanged `files`, `fileview` and `fileops` (78 packed
   names). The TRD1 cap stays 80 names and 320 KiB
 - Pipes slice packs unchanged `topworker` (79 packed names). The TRD1 cap
-  stays 80 names and 320 KiB, so one name is free
+  stays 80 names and 320 KiB
+- Jobs slice packs unchanged `procdemo`, `proc_root` and `proc_peer`,
+  plus PC-only `jobloop`. A recount of the ramdisk list is 79 packed
+  names, so one name stays free
 - Conventional load occupies `0x00040000` and assumes the kernel image,
   BSS, and stack stay below that address. The 400-line VGA scrollback
   ring lives at `0x00090000`, after the maximum ramdisk extent

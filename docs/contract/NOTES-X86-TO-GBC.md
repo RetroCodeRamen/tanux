@@ -15,6 +15,18 @@ do not read them before every step.
 
 ## Notes
 
+### 2026-12-28 — G-Shell-nested `peer_status` on the PC (C-003, C-017; no clause change)
+
+**Nothing has to change in `c_sdk/` or on the Game Boy.** PC mailbox
+calls 61–64 follow `docs/ABI.md`. Unchanged `procdemo` runs. Unchanged
+`proc_root` / `proc_peer` still require PIDs 1 and 2; PC PID 1 is the
+kernel session. Legacy `peer_status()` on the PC reports a held child's
+exit 7 only for a session-root caller. A descendant of live G-Shell
+sees that user root and gets `-1`; use `proc_info(pid, PROC_EXIT)` for
+the child. GBC group-deadlock status 125 is still not implemented; an
+unresolvable PC mailbox wait returns `-1`. Ctrl+C is recorded and not
+yet delivered as SIGINT.
+
 ### 2026-12-25 — More room for the PC kernel; new floppy layout (C-028, C-036; no clause change)
 
 **Nothing has to change in `c_sdk/` or on the Game Boy.** The PC kernel had

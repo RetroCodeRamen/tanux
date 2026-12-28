@@ -138,6 +138,29 @@ static void schedule_from(uint32_t *from_esp, int skip_cur)
             dispatch_index(next, from_esp);
             return;
         }
+        if (skip_cur && pick_next(0) >= 0) {
+            skip_cur = 0;
+            continue;
+        }
+        /* A group with no runnable or sleeping task can never fill an
+         * empty mailbox. Resume one mailbox waiter with -1 instead of
+         * hanging. Full GBC status-125 group teardown is a later step. */
+        {
+            unsigned i;
+            int receiver = -1, sleeper = 0;
+            for (i = 0; i < USER_PROC_SLOTS; i++) {
+                int state = user_proc_state_at((int)i);
+                if (state == USER_IDENT_SLEEPING)
+                    sleeper = 1;
+                if (state == USER_IDENT_RECV)
+                    receiver = (int)i;
+            }
+            if (!sleeper && receiver >= 0) {
+                user_proc_wake_slot(receiver);
+                skip_cur = 0;
+                continue;
+            }
+        }
         cpu_sti();
         cpu_hlt();
         cpu_cli();
@@ -288,6 +311,12 @@ int sched_sleep(uint32_t ticks)
 void sched_block(void)
 {
     user_ctx_set_ident_state(USER_IDENT_BLOCKED);
+    schedule_from(user_proc_kern_esp_ptr(user_proc_cur_index()), 1);
+}
+
+void sched_mail_block(void)
+{
+    user_ctx_set_ident_state(USER_IDENT_RECV);
     schedule_from(user_proc_kern_esp_ptr(user_proc_cur_index()), 1);
 }
 

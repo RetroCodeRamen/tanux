@@ -158,27 +158,24 @@ int proc_signal(int pid, int generation, int sig)
     return tanux_syscall3(TANUX_SYS_PROC_SIGNAL, pid, generation, sig);
 }
 
-/* Mailbox IPC is not in this slice. Packed procdemo sources still link. */
 int send(int pid, int value)
 {
-    (void)pid;
-    (void)value;
-    return -1;
+    return tanux_syscall3(TANUX_SYS_SEND, pid, value, 0);
 }
 
 int recv(void)
 {
-    return -1;
+    return tanux_syscall3(TANUX_SYS_RECV, 0, 0, 0);
 }
 
 int recv_wait(void)
 {
-    return -1;
+    return tanux_syscall3(TANUX_SYS_RECV_WAIT, 0, 0, 0);
 }
 
 int peer_status(void)
 {
-    return -1;
+    return tanux_syscall3(TANUX_SYS_PEER_STATUS, 0, 0, 0);
 }
 
 int proc_swap(int pid, int generation, int op)

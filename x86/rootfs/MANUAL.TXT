@@ -572,12 +572,13 @@ spawn        spawn
              diagnostic spawn/wait probe
 sched        sched
              diagnostic scheduler probe
+             works from G-Shell
 jobloop      jobloop &
              diagnostic looping job
              prints live, then tick
              jobloop PID sends SIGKILL
 procdemo     procdemo
-             IPC demo; mailbox not built yet
+             IPC demo; exchanges 42 and 43
 proc_root    proc_root
              prelinked IPC; needs PID 1
 proc_peer    proc_peer

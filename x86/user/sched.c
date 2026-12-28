@@ -163,6 +163,21 @@ int main(int argc, char **argv)
         return *p;
     }
 
+    if (argc >= 2 && argv[1] && argv[1][0] == 'M' && argv[1][1] == 0) {
+        int parent = proc_info(getpid(), PROC_PARENT);
+        if (peer_status() != -1 || sleep_ticks(SLEEP_TICKS) != 0)
+            return 1;
+        if (recv() != 255 || recv() != -1)
+            return 2;
+        if (send(parent, 0) != 0 || recv_wait() != 42)
+            return 3;
+        if (send(parent, 43) != 0)
+            return 4;
+        return 7;
+    }
+    if (argc >= 2 && argv[1] && argv[1][0] == 'D' && argv[1][1] == 0)
+        return recv_wait() == -1 ? 0 : 1;
+
     held0 = proc_info(0, PROC_SYS_LIVE);
     if (held0 < 1) {
         puts("sched: held failed");
@@ -241,6 +256,61 @@ int main(int argc, char **argv)
         puts("sched: slots failed");
         return 1;
     }
+    /* A sleeping child cannot consume the first send before the full
+     * check. It then blocks on a second receive and must wake on send. */
+    pid_s = spawn_fg("sched", "M");
+    if (pid_s < 0 || recv() != -1 || send(getpid(), 1) != -1 ||
+        send(1, 1) != -1 || send(pid_s + 65536, 1) != -1 ||
+        send(pid_s, 256) != -1 || send(pid_s, -1) != -1 ||
+        send(pid_s, 255) != 0 || proc_info(pid_s, PROC_MAIL) != 1 ||
+        send(pid_s, 1) != -1 || recv_wait() != 0)
+        return 1;
+    for (tries = 0; tries < 80; tries++) {
+        if (proc_info(pid_s, PROC_STATE) == 4)
+            break;
+        if (sleep_ticks(1) != 0)
+            return 1;
+    }
+    if (tries == 80 || proc_info(pid_s, PROC_MAIL) != 0 ||
+        send(pid_s, 42) != 0 || recv_wait() != 43)
+        return 1;
+    for (tries = 0; tries < 80; tries++) {
+        if (proc_info(pid_s, PROC_STATE) == 0)
+            break;
+        if (sleep_ticks(1) != 0)
+            return 1;
+    }
+    /* PROC_EXIT inspects the held child. Legacy peer_status() is the
+     * GBC root/PID-2 convention: 7 only when this probe is a session
+     * root (parent PID 1). Nested under G-Shell it reports the live
+     * user root and must return -1. */
+    if (tries == 80 || proc_info(pid_s, PROC_EXIT) != 7)
+        return 1;
+    if (proc_info(getpid(), PROC_PARENT) == 1) {
+        if (peer_status() != 7)
+            return 1;
+    } else if (peer_status() != -1)
+        return 1;
+    if (send(pid_s, 1) != -1 || proc_info(pid_s, PROC_MAIL) != 0 ||
+        waitpid(pid_s) != 7 || send(pid_s, 1) != -1 ||
+        proc_info(pid_s, PROC_MAIL) != -1 ||
+        proc_info(0, PROC_SYS_LIVE) != held0)
+        return 1;
+    puts("sched: mailbox ok");
+    pid_s = spawn_fg("sched", "D");
+    if (pid_s < 0 || waitpid(pid_s) != 0)
+        return 1;
+    puts("sched: mailbox deadlock fallback ok");
+    /* Both packed legacy fixtures require a fixed PID that a dynamically
+     * spawned child cannot possess on the PC. Do not fake the identities. */
+    pid_s = spawn_fg("proc_root", "");
+    if (pid_s <= 2 || waitpid(pid_s) != 1)
+        return 1;
+    pid_s = spawn_fg("proc_peer", "");
+    if (pid_s <= 2 || waitpid(pid_s) != 1 ||
+        proc_info(0, PROC_SYS_LIVE) != held0)
+        return 1;
+    puts("sched: legacy PID mismatch confirmed");
     puts("sched: slots ok");
     puts("sched: ok");
     return 0;

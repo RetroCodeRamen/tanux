@@ -72,6 +72,10 @@
 #define SYS_GFX_ROW         58u
 #define SYS_GFX_SHOW        59u
 #define SYS_INPUT_READ      60u
+#define SYS_SEND                 61u
+#define SYS_RECV                 62u
+#define SYS_RECV_WAIT            63u
+#define SYS_PEER_STATUS          64u
 
 #define SYS_EPERM           1
 #define SYS_ENOENT          2

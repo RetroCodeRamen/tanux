@@ -123,6 +123,8 @@ struct user_proc_slot {
     uint16_t wait_pid;
     uint8_t started;
     uint8_t staged;
+    uint8_t mail_full;
+    uint8_t mail_byte;
     uint8_t sigstate; /* M4a: pending bits 0-1, catch bits 4-5 */
 };
 
@@ -454,7 +456,7 @@ static int slot_index_pid(uint32_t pid)
 {
     unsigned i;
 
-    if (pid == 0)
+    if (pid == 0 || pid > 65535u)
         return -1;
     for (i = 0; i < USER_PROC_SLOTS; i++) {
         if (slots[i].ident.held && slots[i].ident.pid == (uint16_t)pid)
@@ -845,6 +847,10 @@ static void ident_mark_terminal(int result)
     /* Every end passes here: exit, fault, kill and a parent's end. */
     canvas_release(ident.pid);
     pipe_release(ident.pid);
+    if (cur_slot >= 0) {
+        slots[cur_slot].mail_full = 0;
+        slots[cur_slot].mail_byte = 0;
+    }
     if (result == USER_CTX_FAULT || result == USER_CTX_ERR) {
         ident.state = (uint8_t)USER_IDENT_FAULTED;
         ident.exit_status = (int16_t)USER_IDENT_STATUS_FAULT;
@@ -1242,6 +1248,74 @@ static int proc_terminate_gen(uint32_t caller, uint32_t pid, uint32_t generation
 int user_proc_kill_gen(uint32_t caller, uint32_t pid, uint32_t generation)
 {
     return proc_terminate_gen(caller, pid, generation, USER_IDENT_STATUS_KILL);
+}
+
+/* Mailboxes live in the identity slot, not in the saved working set.
+ * Kernel syscalls are not preemptible. A send that sees RECV can wake
+ * that receiver atomically; unlike pipe wakeups it never wakes a pipe. */
+int user_proc_mail_send(uint32_t pid, uint32_t value)
+{
+    int idx = slot_index_pid(pid);
+    struct user_proc_slot *s;
+
+    if (idx < 0 || idx == cur_slot || value > 255u)
+        return -1;
+    s = &slots[idx];
+    if (!user_ident_live_state(s->ident.state) || s->mail_full)
+        return -1;
+    s->mail_byte = (uint8_t)value;
+    s->mail_full = 1;
+    if (s->ident.state == USER_IDENT_RECV)
+        user_proc_wake_slot(idx);
+    return 0;
+}
+
+int user_proc_mail_recv(void)
+{
+    if (cur_slot < 0 || !slots[cur_slot].mail_full)
+        return -1;
+    slots[cur_slot].mail_full = 0;
+    return slots[cur_slot].mail_byte;
+}
+
+int user_proc_mail_full(uint32_t pid)
+{
+    int idx = slot_index_pid(pid);
+
+    return idx < 0 ? -1 : slots[idx].mail_full;
+}
+
+/* Legacy peer_status approximates the GBC root/peer convention without
+ * pretending the PC kernel (PID 1) has a mailbox or is a user program. */
+int user_proc_peer_status(void)
+{
+    int root = cur_slot;
+    int peer = -1;
+    unsigned i;
+
+    if (root < 0)
+        return -1;
+    for (i = 0; i < USER_PROC_SLOTS; i++) {
+        uint32_t parent = slots[root].ident.parent;
+        if (parent == USER_IDENT_PID_KERNEL)
+            break;
+        root = slot_index_pid(parent);
+        if (root < 0)
+            return -1;
+    }
+    if (root != cur_slot)
+        peer = root;
+    else {
+        for (i = 0; i < USER_PROC_SLOTS; i++)
+            if (slots[i].ident.held &&
+                slots[i].ident.parent == slots[root].ident.pid) {
+                peer = (int)i;
+                break;
+            }
+    }
+    if (peer < 0 || user_ident_live_state(slots[peer].ident.state))
+        return -1;
+    return slots[peer].ident.exit_status;
 }
 
 int user_proc_signals(uint32_t pid)
@@ -2766,7 +2840,8 @@ void user_proc_wake_slot(int idx)
         return;
     if (slots[idx].ident.state != USER_IDENT_SLEEPING &&
         slots[idx].ident.state != USER_IDENT_WAITING &&
-        slots[idx].ident.state != USER_IDENT_BLOCKED)
+        slots[idx].ident.state != USER_IDENT_BLOCKED &&
+        slots[idx].ident.state != USER_IDENT_RECV)
         return;
     slots[idx].ident.state = (uint8_t)USER_IDENT_READY;
     slots[idx].wait_pid = 0;

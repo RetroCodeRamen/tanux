@@ -63,6 +63,10 @@
 #define TANUX_SYS_GFX_ROW      58
 #define TANUX_SYS_GFX_SHOW     59
 #define TANUX_SYS_INPUT_READ   60
+#define TANUX_SYS_SEND           61
+#define TANUX_SYS_RECV           62
+#define TANUX_SYS_RECV_WAIT      63
+#define TANUX_SYS_PEER_STATUS    64
 
 int tanux_syscall3(int nr, int a, int b, int c);
 void tanux_exit(int status);

@@ -1,11 +1,14 @@
 #!/bin/sh
 # Focused QEMU check for PIT round-robin scheduling.
-# Two CPU-bound children of packed `sched` must both make progress
-# before either finishes, a sleeping child must wake after its requested
-# PIT ticks, a lone sleeper with nothing else runnable must resume, a
-# parent waiting on that lone sleeper must collect it, a faulting
-# non-root parent must cancel its live child without wait, and free
-# pages plus held slots must return to the pre-run baseline.
+# Boot to G-Shell, run packed `sched` and `procdemo` at the /home>
+# prompt, and require the prompt to return. Then leave G-Shell and
+# keep the kernel-shell direct checks: two CPU-bound children of
+# packed `sched` must both make progress before either finishes, a
+# sleeping child must wake after its requested PIT ticks, a lone
+# sleeper with nothing else runnable must resume, a parent waiting
+# on that lone sleeper must collect it, a faulting non-root parent
+# must cancel its live child without wait, and free pages plus held
+# slots must return to the pre-run baseline.
 # Writes only under x86/build. Does not touch physical disks or the
 # network. QEMU is not ThinkPad validation.
 set -eu
@@ -33,7 +36,7 @@ fi
 rm -f "$SERIAL" "$QEMU_LOG" "$MONITOR"
 
 set +e
-timeout -k 2 180 "$QEMU" \
+timeout -k 2 280 "$QEMU" \
     -machine pc \
     -cpu pentium \
     -m 32 \
@@ -59,8 +62,6 @@ cleanup() {
 trap cleanup EXIT
 
 set +e
-python3 "$ROOT/tests/leave_gsh.py" "$MONITOR" "$SERIAL"
-leave_status=$?
 python3 - "$MONITOR" "$SERIAL" <<'PY'
 import re, socket, sys, time
 
@@ -80,43 +81,41 @@ def wait(needle, timeout):
         time.sleep(0.05)
     return False
 
-need_boot = (
-    "user: probe ok (returning+terminal ring3 diagnostic only)",
-    "uctx: ok (bounded disposable user context only)",
-    "fd: ok (kernel-internal console descriptors only)",
-    "ramdisk: ok",
-    "syscall: ok (public int 0x80 ABI v0)",
-    "shell: ready",
-    "tanux> ",
-)
-for item in need_boot:
-    if not wait(item, 18.0):
-        raise SystemExit("missing before shell inject: %r" % item)
-
-deadline = time.time() + 4.0
-sock = None
-last = None
-while time.time() < deadline:
-    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    try:
-        s.connect(monitor)
-        s.settimeout(2.0)
+def connect_monitor(timeout):
+    deadline = time.time() + timeout
+    last = None
+    while time.time() < deadline:
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         try:
-            s.recv(4096)
-        except socket.timeout:
-            pass
-        sock = s
-        break
-    except OSError as err:
-        last = err
-        s.close()
-        time.sleep(0.05)
-if sock is None:
+            s.connect(monitor)
+            s.settimeout(2.0)
+            try:
+                s.recv(4096)
+            except socket.timeout:
+                pass
+            return s
+        except OSError as err:
+            last = err
+            s.close()
+            time.sleep(0.05)
     raise SystemExit("monitor not ready: %s" % last)
+
+sock = connect_monitor(18.0)
 
 def sendkey(key):
     sock.sendall(("sendkey %s 30\n" % key).encode("ascii"))
     time.sleep(0.08)
+
+if "TanuX splash: continue" not in text():
+    if not wait("TanuX splash: waiting for key", 8.0):
+        raise SystemExit("splash did not wait for a key")
+    sendkey("spc")
+    if not wait("TanuX splash: continue", 4.0):
+        raise SystemExit("splash did not continue after key")
+if not wait("G-Shell ready.", 22.0):
+    raise SystemExit("G-Shell ready banner missing")
+if not wait("/home> ", 6.0):
+    raise SystemExit("G-Shell prompt missing")
 
 def type_text(line):
     for ch in line:
@@ -137,13 +136,77 @@ def run_line(line):
     type_text(line)
     sendkey("ret")
 
+def gsh_output_after(cmd):
+    blob = text()
+    marker = "> " + cmd + "\n"
+    found = blob.rfind(marker)
+    if found < 0:
+        return None
+    rest = blob[found + len(marker):]
+    prompt_at = rest.find("/home> ")
+    closed_at = rest.find("G-Shell closed.")
+    ends = [n for n in (prompt_at, closed_at) if n >= 0]
+    if ends:
+        rest = rest[:min(ends)]
+    return rest
+
+def wait_gsh_prompt_after(cmd, timeout):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        blob = text()
+        marker = "> " + cmd + "\n"
+        found = blob.rfind(marker)
+        if found >= 0 and "/home> " in blob[found + len(marker):]:
+            return gsh_output_after(cmd)
+        time.sleep(0.05)
+    return None
+
 try:
+    run_line("sched")
+    got = wait_gsh_prompt_after("sched", 70.0)
+    if got is None:
+        raise SystemExit("G-Shell sched did not return the prompt")
+    if "sched: mailbox ok" not in got or "sched: mailbox deadlock fallback ok" not in got:
+        raise SystemExit("G-Shell sched mailbox checks failed")
+    if "sched: legacy PID mismatch confirmed" not in got:
+        raise SystemExit("G-Shell sched did not keep the legacy PID fixture gap")
+    if "sched: slots ok" not in got or "sched: ok" not in got:
+        raise SystemExit("G-Shell sched did not report ok")
+    run_line("procdemo")
+    got = wait_gsh_prompt_after("procdemo", 15.0)
+    if got is None:
+        raise SystemExit("G-Shell procdemo did not return the prompt")
+    for marker in ("P1: start", "P2: start", "P2: exit", "P1: reply 43",
+                   "P1: peer exit 7"):
+        if marker not in got:
+            raise SystemExit("G-Shell procdemo missing " + marker)
+    run_line("exit")
+    if not wait("G-Shell closed.", 6.0):
+        raise SystemExit("exit did not close G-Shell")
+    need_boot = (
+        "user: probe ok (returning+terminal ring3 diagnostic only)",
+        "uctx: ok (bounded disposable user context only)",
+        "fd: ok (kernel-internal console descriptors only)",
+        "ramdisk: ok",
+        "syscall: ok (public int 0x80 ABI v0)",
+        "shell: ready",
+        "tanux> ",
+    )
+    for item in need_boot:
+        if not wait(item, 18.0):
+            raise SystemExit("missing before shell inject: %r" % item)
     run_line("ls")
     if not wait("sched ", 4.0):
         raise SystemExit("ls did not list sched")
     before_count = text().count("loader: free_before ")
+    enter_count = text().count("loader: entering sched")
     run_line("run sched")
-    if not wait("loader: entering sched", 6.0):
+    deadline = time.time() + 6.0
+    while time.time() < deadline:
+        if text().count("loader: entering sched") > enter_count:
+            break
+        time.sleep(0.05)
+    else:
         raise SystemExit("missing loader enter for sched")
     deadline = time.time() + 50.0
     while time.time() < deadline:
@@ -191,6 +254,10 @@ try:
         raise SystemExit("faulting parent child did not start")
     if "sched: fault child reaped" not in got:
         raise SystemExit("faulting parent did not cancel its live child")
+    if "sched: mailbox ok" not in got or "sched: mailbox deadlock fallback ok" not in got:
+        raise SystemExit("mailbox byte, blocking, status or deadlock checks failed")
+    if "sched: legacy PID mismatch confirmed" not in got:
+        raise SystemExit("legacy fixture PID assumptions were not checked")
     if "sched: slots ok" not in got:
         raise SystemExit("held slot count did not return after sched")
     if "sched: ok" not in got:
@@ -235,6 +302,25 @@ try:
         raise SystemExit("lone sleeper woke after %d ticks, expected 20..60" % waited)
     if "loader: exit status 0" not in blob[blob.rfind("loader: entering sched"):]:
         raise SystemExit("lone sched S did not exit 0")
+    # The shared demo uses dynamic PIDs. The old proc_root/proc_peer
+    # fixtures assume fixed PIDs 1/2, which are not the PC user PIDs.
+    before_count = text().count("loader: free_after ")
+    run_line("run procdemo")
+    deadline = time.time() + 15.0
+    while time.time() < deadline and text().count("loader: free_after ") == before_count:
+        time.sleep(0.05)
+    blob = text()
+    start = blob.rfind("loader: entering procdemo\n")
+    if start < 0 or text().count("loader: free_after ") == before_count:
+        raise SystemExit("procdemo failed to execute and clean up")
+    got = blob[start:]
+    for marker in ("P1: start", "P2: start", "P2: exit", "P1: reply 43",
+                   "P1: peer exit 7", "loader: exit status 0"):
+        if marker not in got:
+            raise SystemExit("procdemo missing " + marker)
+    afters = re.findall(r"loader: free_after ([0-9]+)", got)
+    if not afters or afters[-1] != re.findall(r"loader: free_before ([0-9]+)", blob)[-1]:
+        raise SystemExit("procdemo leaked pages")
     run_line("version")
     if not wait(__import__("os").environ["PC_VERSION_LINE"], 4.0):
         raise SystemExit("missing PC milestone version after sched checks")
@@ -243,9 +329,6 @@ finally:
     sock.close()
 PY
 inject_status=$?
-if [ "$leave_status" -ne 0 ]; then
-    inject_status=$leave_status
-fi
 set -e
 
 if [ -n "${qpid:-}" ] && kill -0 "$qpid" 2>/dev/null; then
@@ -268,6 +351,8 @@ need() {
     fi
 }
 
+need "G-Shell ready."
+need "/home> "
 need "ramdisk: ok"
 need "sched "
 need "sched: A 1"
