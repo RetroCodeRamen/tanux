@@ -215,6 +215,7 @@ int term_poll(void)
     if (term_need_ident() != 0)
         return -SYS_EPERM;
     cpu_sti();
+    user_proc_sigint_poll();
     /* GBC poll_key: rising edges only (docs/ABI.md, kernel/monitor.py).
      * Held modifiers belong on term_key / gb_key, not on poll. */
     term_take_scroll();
@@ -237,7 +238,7 @@ int term_key(void)
     for (;;) {
         cpu_sti();
         power_poll();
-        (void)kbd_sigint_take();
+        user_proc_sigint_poll();
         term_take_scroll();
         /* Notice the release of a key held since enter_tile now, not at
          * its next press, or that press would be held off as well. */
@@ -264,7 +265,7 @@ int term_getchar(uint32_t block)
     for (;;) {
         cpu_sti();
         power_poll();
-        (void)kbd_sigint_take();
+        user_proc_sigint_poll();
         term_take_scroll();
         ch = kbd_getchar();
         if (ch >= 0) {

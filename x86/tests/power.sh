@@ -9,7 +9,7 @@
 # gsh returns to the /home> prompt, echo must run, and a second
 # exit reprints the return hint. Up/Down at the G-Shell prompt recall
 # history, `clear` keeps that history, Down restores the unfinished
-# draft, Ctrl+C leaves the session running, and Ctrl+D at the prompt
+# draft, Ctrl+C at the prompt leaves the session running, and Ctrl+D at the prompt
 # closes G-Shell. Writes only under x86/build.
 # QEMU is not ThinkPad validation. Does not touch physical disks.
 set -eu

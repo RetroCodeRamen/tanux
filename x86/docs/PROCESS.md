@@ -195,7 +195,15 @@ test boots the floppy image, runs `run spawn`, and requires:
   143. A SIGKILL default action reports 137. `proc_info` answers for
   any held PID so G-Shell can filter jobs by parent. Mailbox
   `send` / `recv` / `recv_wait` now support packed `procdemo`;
-  see the compatibility and deadlock limits below
+  see the compatibility and deadlock limits below. Ctrl+C delivers
+  SIGINT to the non-root terminal owner; `spawn_fg` and
+  `stream_bind` hand that owner to the foreground child.
+  With ordinary `spawn`, the parent keeps the terminal. If Ctrl+C
+  interrupts a descendant, the scheduler starts the owner's exit path
+  on the owner's kernel stack before reaping descendants. This also
+  works when the owner is waiting for that child. G-Shell collects
+  status 130. The `jobs-test` case `jobloop tree` exercises this path
+  and then fills all slots to check that both identities were collected.
 - Boot trap stack and each process trap stack are 4 KiB; the C kernel
   stack after BSS remains 16 KiB. Nest depth is bounded by the five-slot
   table. The 4 KiB kernel-stack high-water mark is unmeasured
@@ -204,7 +212,8 @@ test boots the floppy image, runs `run spawn`, and requires:
 - `make -C x86` checks the kernel size and prints the free room; see
   [BOOT.md](BOOT.md)
 - A background reader can still share the keyboard with G-Shell;
-  terminal ownership is not in this slice
+  the terminal owner is tracked for Ctrl+C and sibling kill, not
+  yet for key or graphics access
 - An exiting process still calls the global tile-console leave path
 - SM83 GBX binaries still do not run natively
 - QEMU is not ThinkPad validation

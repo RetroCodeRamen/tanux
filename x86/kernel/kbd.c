@@ -32,6 +32,7 @@ static uint8_t rctrl_down;
 static uint8_t lalt_down;
 static uint8_t ralt_down;
 static uint8_t ctrl_d_chord;
+static uint8_t ctrl_c_chord;
 static uint8_t ctrl_alone;
 static uint8_t alt_alone;
 static volatile uint8_t pad_held;
@@ -129,6 +130,7 @@ void kbd_init(void)
     lalt_down = 0;
     ralt_down = 0;
     ctrl_d_chord = 0;
+    ctrl_c_chord = 0;
     ctrl_alone = 0;
     alt_alone = 0;
     pad_held = 0;
@@ -390,9 +392,14 @@ void kbd_on_irq(void)
     }
     if (!release)
         mark_mod_chord();
-    if (code == SC_C && ctrl_held()) {
-        if (!release)
-            sigint_pending = 1;
+    if (code == SC_C && (ctrl_held() || ctrl_c_chord)) {
+        if (!release) {
+            if (!ctrl_c_chord)
+                sigint_pending = 1;
+            ctrl_c_chord = 1;
+        } else {
+            ctrl_c_chord = 0;
+        }
         return;
     }
     if (code == SC_D && (ctrl_held() || ctrl_d_chord)) {
@@ -607,10 +614,13 @@ int kbd_cad_take(void)
 int kbd_sigint_take(void)
 {
     int pending;
+    uint32_t flags;
 
+    /* Preserve IF: this now runs from the PIT path as well as wait loops. */
+    flags = cpu_save_flags();
     cpu_cli();
     pending = sigint_pending ? 1 : 0;
     sigint_pending = 0;
-    cpu_sti();
+    cpu_restore_flags(flags);
     return pending;
 }

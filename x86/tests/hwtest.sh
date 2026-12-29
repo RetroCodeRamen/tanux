@@ -4,7 +4,7 @@
 #   1. answers every key prompt with that key, checks in VGA text dumps
 #      that a typed line shows once (C-011b) and the Shift+PageUp
 #      look-back, requires every check to PASS except
-#      Ctrl+C (SKIP: this kernel does not deliver SIGINT yet), requires
+#      Ctrl+C (PASS: SIGINT reaches this catching foreground job), requires
 #      the whole summary on one screen, returns to the shell with status
 #      0, and compares /home/hwtest.log with what was printed;
 #   2. with a background job running, requires the refusal and status 1; then
@@ -354,8 +354,8 @@ try:
     at = wait_from(at, CTRL_C + "\n", 5.0)
     sendkey("ctrl-c")
     sendkey("ret")
-    at = wait_from(at, "SKIP  Key Ctrl+C (no signal on this build)\n", 5.0)
-    status["Key Ctrl+C"] = "SKIP"
+    at = wait_from(at, "PASS  Key Ctrl+C\n", 5.0)
+    status["Key Ctrl+C"] = "PASS"
     at = wait_from(at, CHORDS + "\n", 5.0)
     for key in ("ctrl-k", "alt-k", "ret"):
         sendkey(key)

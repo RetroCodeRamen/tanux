@@ -82,7 +82,7 @@ int event_read(uint32_t mode, uint32_t event)
     do {
         cpu_sti();
         power_poll();
-        (void)kbd_sigint_take();
+        user_proc_sigint_poll();
         sched_cooperate();
     } while (pit_ticks() - last_sample < FRAME_TICKS);
     last_sample = pit_ticks();

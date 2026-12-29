@@ -1,8 +1,13 @@
 #!/bin/sh
 # Focused QEMU check for PC job control and SIGKILL.
-# A background jobloop runs while G-Shell accepts commands, jobs lists
-# it, G-Shell `kill PID` ends a looping child with wait status 137, and
-# held slots return to the pre-job baseline. After the first collect, three
+# A background jobloop runs while G-Shell accepts commands, Ctrl+C at
+# the prompt leaves that job running, a foreground jobloop ends with
+# status 130 after Ctrl+C, jobs lists the job, G-Shell `kill PID` ends
+# a looping child with wait status 137, and held slots return to the
+# pre-job baseline. Ctrl+C during a child tick must terminate its waiting
+# foreground parent with 130 and reclaim both slots. A background sibling
+# gets SIG_DENIED against the same target the foreground helper can kill.
+# After the foreground checks, three
 # background jobs plus a foreground killer fill the 5-slot table, so one
 # leaked identity cannot launch. The final jobs block must match the
 # baseline. M4b `jobs` prints `PID done STATUS`.
@@ -215,6 +220,12 @@ def require_status_137(count, label):
     if not wait_prompt_after("> status\n137\n", 4.0):
         raise SystemExit("prompt missing after %s status" % label)
 
+def require_status_130(count, label):
+    if not wait_count("> status\n130\n", count, 6.0):
+        raise SystemExit("%s wait status after Ctrl+C was not 130" % label)
+    if not wait_prompt_after("> status\n130\n", 4.0):
+        raise SystemExit("prompt missing after %s status" % label)
+
 try:
     run_line("jobs")
     if not wait("> jobs\n", 4.0):
@@ -234,6 +245,17 @@ try:
         raise SystemExit("background jobloop did not run")
     if not wait_prompt_after(" started", 6.0):
         raise SystemExit("prompt missing after jobloop &")
+
+    ticks_before_ctrl = text().count("jobloop: tick")
+    sendkey("ctrl-c")
+    time.sleep(0.2)
+    run_line("echo ctrlprompt")
+    if not wait("ctrlprompt", 4.0):
+        raise SystemExit("Ctrl+C at the G-Shell prompt closed the session")
+    if not wait_prompt_after("ctrlprompt", 4.0):
+        raise SystemExit("prompt missing after Ctrl+C at G-Shell")
+    if not wait_count("jobloop: tick", ticks_before_ctrl + 1, 8.0):
+        raise SystemExit("Ctrl+C at the prompt stopped a background job")
 
     pid = latest_started_pid(text())
     if not pid:
@@ -294,6 +316,30 @@ try:
     if ("%s running" % pid) in collected or ("%s done" % pid) in collected:
         raise SystemExit("collected PID %s still listed by jobs" % pid)
 
+    live_before_fg = text().count("jobloop: live")
+    run_line("jobloop")
+    if not wait_count("jobloop: live", live_before_fg + 1, 6.0):
+        raise SystemExit("foreground jobloop did not run")
+    sendkey("ctrl-c")
+    if not wait_prompt_after("jobloop: live", 8.0):
+        raise SystemExit("Ctrl+C did not return the prompt after foreground jobloop")
+    run_line("status")
+    require_status_130(1, "foreground")
+
+    # No other runnable job. The terminal owner is blocked in waitpid
+    # and its child is spinning in user mode. The slot-fill checks below
+    # must recover both identities, including the grandchild hidden by jobs.
+    run_line("jobloop tree")
+    if not wait("jobloop: child spinning", 6.0):
+        raise SystemExit("foreground parent did not block on spinning child")
+    sendkey("ctrl-c")
+    if not wait_prompt_after("jobloop: child spinning", 8.0):
+        raise SystemExit("Ctrl+C did not return the prompt from a child tick")
+    if "jobloop: unexpected return" in text():
+        raise SystemExit("waiting parent resumed instead of terminating")
+    run_line("status")
+    require_status_130(2, "waiting foreground parent")
+
     # Five held identities: G-Shell uses one. After collect, three
     # background jobs plus a foreground killer fill the table, so one
     # leaked slot cannot launch the killer.
@@ -338,6 +384,14 @@ try:
     fill_c = pids_after_third[-1]
     if fill_c in (fill_a, fill_b):
         raise SystemExit("post-collect jobloop PIDs were not distinct")
+
+    # Background commands take no arguments. Ask B by mailbox to signal
+    # A, then launch the foreground helper against the very same target.
+    run_line("jobloop probe %s %s" % (fill_b, fill_a))
+    if not wait("jobloop: denied", 6.0):
+        raise SystemExit("background sibling did not get SIG_DENIED")
+    if not wait_prompt_after("> jobloop probe %s %s\n" % (fill_b, fill_a), 6.0):
+        raise SystemExit("prompt missing after sibling permission probe")
 
     killed_before = text().count("jobloop: killed")
     run_line("jobloop %s" % fill_a)

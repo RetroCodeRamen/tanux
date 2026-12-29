@@ -242,7 +242,8 @@ At a text prompt Esc does not submit and does not delete.
 Holding Esc or Backspace and tapping Ctrl is B+Start.
 Tab and Space are ordinary keys; Space types a space. Ctrl+D is
 B+Start in one `gb_key` result and ends text entry. Ctrl+C is
-SIGINT only and is not delivered yet, so the session stays alive.
+SIGINT to the non-root terminal owner and is not a button. At the
+G-Shell prompt the session stays alive.
 At the G-Shell prompt, Up/Down recall history. Alt
 held with Up/Down is Select+Up/Down history. Esc or Backspace held
 with Up/Down is B+Up/Down and scrolls output. Shift+PageUp/PageDown
@@ -519,7 +520,7 @@ inserting, that a typed `a` is inserted, and that Ctrl+D prints
 typed letters, Space, Enter and Backspace in the shared editor
 (C-042b), Esc deleting there, Esc leaving a typed
 G-Shell line intact until Enter, lone Ctrl/Start, lone Alt/Select,
-Space, Ctrl+C leaving the session running, and Ctrl+D.
+Space, Ctrl+C leaving the G-Shell prompt, and Ctrl+D.
 
 GBC `gb_console_readline` titles stay unchanged in `gsh.c`. The PC
 prompt drops a leading `G-Shell` word, so the visible prompt is the
@@ -529,7 +530,7 @@ characters long; longer ones are cut. See [GSH.md](GSH.md) and [ABI-X86.md](ABI-
 `make -C x86 test` includes `x86/tests/textapps.sh`.
 `make -C x86 test` also includes `x86/tests/power.sh`, which checks
 Up/Down prompt history, `clear` keeping history, Ctrl+C leaving the
-session, and Ctrl+D closing G-Shell.
+G-Shell prompt, and Ctrl+D closing G-Shell.
 `make -C x86 test` also includes `x86/tests/pager.sh`, which pages
 packed `/MANUAL.TXT` with Space, Enter, `b` and `q`, checks wrap at
 column 80 on the test-only fixture `/usr/bin/pgwrap.txt`
@@ -557,10 +558,18 @@ Packed names `procdemo`, `proc_root`, `proc_peer`, and PC-only
 to accept `echo` while that child keeps printing `jobloop: tick`,
 lists the job, SIGKILLs it through G-Shell `kill PID`, requires
 `jobs` to show `done 137` and wait status 137, then after collect
-starts two more background jobs and a foreground `jobloop PID`
-killer so one leaked slot cannot launch, and requires the final
-`jobs` block to match the pre-job baseline. No new SDK call was
-added for the merged `kill` built-in.
+runs `jobloop tree` so a foreground parent waits on an ordinary
+spawned spinning child, sends Ctrl+C during that child tick, requires
+status 130 and prompt recovery, then starts three background jobs, a
+denied sibling probe, and a foreground `jobloop PID` killer so one
+leaked slot cannot launch, and requires the final `jobs` block to
+match the pre-job baseline. The same test requires Ctrl+C at the
+prompt to leave a background job running, and Ctrl+C during a
+foreground `jobloop` to return status 130. `spawn_fg` and
+`stream_bind` hand the terminal to the foreground child when the
+caller owns it. Sibling `kill` is denied to a non-owner and allowed
+to the foreground owner. No new SDK call was added for the merged
+`kill` built-in. No new `int 0x80` number was added for Ctrl+C.
 `make -C x86 test` also includes `x86/tests/scrollback.sh`, which
 fills the VGA screen, walks Shift+PageUp until the boot greeting is
 visible, requires a 12-row Shift+PageUp to show the earlier

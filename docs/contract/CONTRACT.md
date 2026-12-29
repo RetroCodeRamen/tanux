@@ -793,7 +793,6 @@ in the owner session's queue.
 
 | Edition | Gap | Clause | Plan |
 |---|---|---|---|
-| PC | Ctrl+C is read but does not reach the foreground job | C-013, C-018 | Queued: kill, signals and jobs |
 | PC | `gb_input_read` has PAD and POINTER but no TEXT mode; no `gb_pointer` or `gb_keyboard_show` | C-021, C-022, C-033 | Queued: P4e2 |
 | PC | No `/proc`, so Desk's Places › Processes opens Files with `Unavailable` | C-006, C-034 | Not queued yet |
 | PC | Live floppy mode and `sync` | C-036 | 0.8 |
@@ -844,6 +843,9 @@ OQ-8 G-Shell starts in `/home`; OQ-9 config format; OQ-10 pager names; OQ-11
 
 Newest first. Entries up to 2026-12-24 are in the archive.
 
+- 2026-12-28 (PC Ctrl+C SIGINT): PC builder. Gap table only, no clause
+  change: Ctrl+C delivers SIGINT to a non-root foreground job (C-013,
+  C-018).
 - 2026-12-25 (chain merge): owner session. Joined both gap tables; no clause
   change. Closed the PC rows for `topworker` and `GB_COPY_MAX`.
 - 2026-12-25 (GBC Desk page counter and layout): C-034b → C-034c, C-051b →

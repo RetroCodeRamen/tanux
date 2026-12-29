@@ -562,7 +562,7 @@ $(BUILD)/proc_root.o: $(BUILD)/apps/proc_root.c $(SDK_INC)/stdio.h $(SDK_INC)/pr
 $(BUILD)/proc_peer.o: $(BUILD)/apps/proc_peer.c $(SDK_INC)/stdio.h $(SDK_INC)/process.h
 	$(CC) $(CSDK_APP_CFLAGS) -c $< -o $@
 
-$(BUILD)/jobloop.o: $(ROOT)/user/jobloop.c $(SDK_INC)/process.h $(SDK_INC)/stdio.h | $(BUILD)
+$(BUILD)/jobloop.o: $(ROOT)/user/jobloop.c $(SDK_INC)/process.h $(SDK_INC)/stdio.h | $(BUILD) $(SDK_INC)/string.h
 	$(CC) $(SDK_CFLAGS) -c $< -o $@
 
 $(BUILD)/ovfill.o: $(ROOT)/user/ovfill.c $(SDK_INC)/unistd.h $(SDK_INC)/stdio.h $(SDK_INC)/string.h | $(BUILD)

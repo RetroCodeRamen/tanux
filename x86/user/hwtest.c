@@ -921,8 +921,8 @@ static void guide_key(const struct key_check *k)
     result(k->name, FAIL, 0, 0);
 }
 
-/* Ctrl+C must type nothing and press no button. This kernel does not
- * deliver SIGINT yet, so the signal itself is a SKIP until it does. */
+/* Ctrl+C must type nothing, press no button, and deliver SIGINT to
+ * this catching foreground job (C-013, C-018). */
 static void guide_ctrl_c(void)
 {
     static const char name[] = "Key Ctrl+C";
@@ -941,7 +941,7 @@ static void guide_ctrl_c(void)
     else if (got > 0 && (got & SIGF_INT))
         result(name, PASS, 0, 0);
     else
-        result(name, SKIP, 0, "no signal on this build");
+        result(name, FAIL, 0, 0);
 }
 
 /* Chords without a meaning type nothing and press no button (C-042b), so

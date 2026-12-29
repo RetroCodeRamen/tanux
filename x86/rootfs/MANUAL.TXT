@@ -48,7 +48,13 @@ A only: no new line, and no command is submitted.
 Hold Esc or Backspace and tap Ctrl for B+Start.
 Space types a space. Tab is an ordinary key.
 Ctrl+D = B+Start: cancel, end input, leave G-Shell.
-Ctrl+C is SIGINT only. SIGINT is not delivered yet.
+Ctrl+C sends SIGINT to the foreground job.
+A program that does not catch it ends with 130,
+including when it is waiting for a child.
+At the G-Shell prompt the session stays.
+Background jobs keep running.
+A catching program is only notified.
+Press Ctrl+C again after release to end it.
 Up/Down at the G-Shell prompt recall history.
 Alt held with Up/Down also recalls history.
 Esc or Backspace held with Up/Down scrolls output.
@@ -332,7 +338,7 @@ opens the next file. q skips later files.
 A missing file prints Unable to open.
 stdin and a pipe are held up to 4096 bytes. More prints
 Out of memory: use pg FILE for a long file.
-Ctrl+C is ignored while pg waits.
+Ctrl+C sends SIGINT to pg (status 130).
 pg clears VGA text and scrollback.
 
 6. Jobs and GBTop
@@ -354,6 +360,8 @@ A bad kill line prints kill [-SIG] PID.
 Errors: No such job, Not permitted,
 Already done, kill failed.
 This G-Shell has no fg or bg.
+Ctrl+C sends SIGINT to the foreground job,
+including when that job is waiting for a child.
 GBTop forced kill reports 143.
 If a program faults, its children stop.
 gbtop draws the 20x18 tile map. Esc returns
@@ -577,6 +585,8 @@ jobloop      jobloop &
              diagnostic looping job
              prints live, then tick
              jobloop PID sends SIGKILL
+             jobloop tree waits on a child
+             jobloop probe SIB PID asks SIB
 procdemo     procdemo
              IPC demo; exchanges 42 and 43
 proc_root    proc_root
@@ -615,8 +625,7 @@ Shift+PageUp.
 Do what each line asks. A wrong key can be tried
 three times. s skips a check. n marks it failed.
 For Shift+PageUp press Enter if SCROLL appeared, or n.
-Ctrl+C shows SKIP on this build: it is not delivered
-to programs yet.
+Ctrl+C must type nothing and deliver SIGINT.
 Key chords: Ctrl+K and Alt+K must type nothing.
 Command line: type hello and press Enter. Then press
 Enter if /test> hello shows once, n if hello shows
@@ -673,7 +682,8 @@ A pipeline has at most two commands.
 One mapped user program at a time.
 The PIT switches among runnable programs.
 Floating-point state is not saved on a switch.
-Ctrl+C does not yet deliver SIGINT.
+Keys still reach a background reader.
+proc_root and proc_peer still assume PIDs 1 and 2.
 Files cannot start PC programs. There is no /proc.
 Only desk, files, the menu of notes, guidemo, filecopy
 and hwtest use the mouse.

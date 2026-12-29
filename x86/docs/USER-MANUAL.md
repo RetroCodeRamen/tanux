@@ -73,7 +73,7 @@ run. That mapping is temporary. On this PC:
 | Space | Types a space |
 | Tab | Ordinary Tab key. In the editor it types nothing |
 | Ctrl+D | B+Start: cancel editor, end text entry, leave G-Shell |
-| Ctrl+C | SIGINT only. This kernel does not yet deliver SIGINT, so Ctrl+C currently leaves the session running |
+| Ctrl+C | SIGINT to the foreground job. A program that does not catch it ends with status 130, including when it is waiting for a child. At the G-Shell prompt the session stays. Background jobs keep running. A program that catches SIGINT is only notified; press Ctrl+C again after releasing it to end it |
 | Up / Down at the G-Shell prompt | Command history |
 | Alt held + Up / Down | Older / newer history, matching Game Boy Select+Up/Down |
 | Esc or Backspace held + Up / Down | Scroll G-Shell output one line |
@@ -428,8 +428,8 @@ that is not last, Space or Enter opens the next file. `q` or Ctrl+D
 returns to G-Shell and skips later files. End of the last file, or
 of stdin, also returns. A missing file prints `Unable to open` and
 leaves status 2. Stdin is held up to 4096 bytes; longer input
-prints `Out of memory`. `b` remembers 32 steps. Ctrl+C is ignored
-while `pg` waits for a key. `pg` clears the VGA text screen,
+prints `Out of memory`. `b` remembers 32 steps. Ctrl+C sends SIGINT
+to `pg` while it waits for a key, so `pg` ends with status 130. `pg` clears the VGA text screen,
 including scrollback. `ls /usr/bin | pg` pages a listing. For a file over
 4096 bytes use `pg FILE`, not `cat FILE | pg`.
 
@@ -457,7 +457,10 @@ The child can keep running while G-Shell waits for the next key.
 (130) ask it to stop. `kill -0 PID` only checks that the job exists
 and may be signalled. A bad `kill` line prints `kill [-SIG] PID`.
 Errors: `No such job`, `Not permitted`, `Already done`, `kill failed`.
-This G-Shell has no `fg` or `bg` built-in. GBTop forced kill reports
+This G-Shell has no `fg` or `bg` built-in. Ctrl+C sends SIGINT to
+the foreground job (status 130 unless it catches the signal),
+including when that job is waiting for a child. Background jobs
+keep running. GBTop forced kill reports
 143. If a running program faults, its children stop at once.
 
 `gbtop` draws the 20×18 tile map. Esc or Backspace returns
@@ -653,6 +656,8 @@ One example each. Diagnostic names are marked.
 | `sched` | `sched` | Diagnostic scheduler probe. Works from G-Shell and the kernel shell |
 | `jobloop` | `jobloop &` | Diagnostic looping job. Prints `jobloop: live`, then `jobloop: tick` while it runs |
 | `jobloop` | `jobloop PID` | Diagnostic SIGKILL helper. Prints `jobloop: killed` |
+| `jobloop` | `jobloop tree` | Diagnostic. Keeps the terminal and waits for a spinning child |
+| `jobloop` | `jobloop probe SIB PID` | Diagnostic. Asks background job SIB to signal PID |
 | `procdemo` | `procdemo` | Relocatable IPC demo. Exchanges bytes 42/43 and collects peer exit 7 |
 | `proc_root` | `proc_root` | Prelinked IPC root. This image's PID 1 is the kernel session, so the Game Boy start check fails |
 | `proc_peer` | `proc_peer` | Prelinked IPC peer. Same PID 1/2 assumption as `proc_root` |
@@ -689,9 +694,8 @@ lone Alt tap, the four arrows, Ctrl+D, Alt+Enter, Ctrl+C, `Key chords`,
 `Command line` and Shift+PageUp. Do what
 each line asks. After three wrong keys the check fails. Type `s` to
 skip a check or `n` to mark it failed. For Shift+PageUp, press Enter if
-`SCROLL` and earlier lines appeared, or `n` if not. Ctrl+C shows `SKIP`
-on this build, because the signal is not delivered to programs yet; it
-fails if Ctrl+C types something or acts as a button. For `Key chords`,
+`SCROLL` and earlier lines appeared, or `n` if not. Ctrl+C must type
+nothing, press no button, and deliver SIGINT to `hwtest`. For `Key chords`,
 press Ctrl+K, Alt+K and then Enter: the two chords must type nothing.
 For `Command line`, type `hello` and press Enter. Then press Enter if
 `/test> hello` shows once, or `n` if `hello` shows again below it.
@@ -758,8 +762,8 @@ at the next start.
 - One mapped user program at a time; five held identities; the PIT
   switches among runnable programs
 - Floating-point state is not saved when the PIT switches programs
-- Ctrl+C does not yet deliver SIGINT
-- `pg` ignores Ctrl+C while it waits for a key
+- Keyboard and screen access are not limited to the terminal owner yet
+- `proc_root` and `proc_peer` still assume Game Boy PIDs 1 and 2
 - Files cannot start PC programs, and there is no `/proc` for Places, Processes
 - Only `desk`, `files`, the menu of `notes`, `guidemo`, `filecopy` and `hwtest` use the mouse
 - The graphics picture and the mouse have been tested in QEMU only, not on the ThinkPad

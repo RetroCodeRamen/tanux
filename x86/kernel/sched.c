@@ -25,7 +25,7 @@ static int session_result;
 static uint32_t quantum_left;
 static int rr_last = -1;
 
-static void sched_panic(const char *why)
+static _Noreturn void sched_panic(const char *why)
 {
     cpu_cli();
     serial_puts("exc: fatal ");
@@ -78,14 +78,16 @@ static int pick_next(int skip_cur)
     return -1;
 }
 
-static void prepare_first_stack(int idx)
+static void prepare_stack(int idx, void (*entry)(void))
 {
     uint32_t top;
     uint32_t *sp;
 
     top = user_proc_kstack_top_index(idx);
     sp = (uint32_t *)(uintptr_t)top;
-    *--sp = (uint32_t)(uintptr_t)sched_enter_user;
+    if (entry != sched_enter_user)
+        *--sp = 0; /* return slot for a non-returning C entry */
+    *--sp = (uint32_t)(uintptr_t)entry;
     *--sp = 0; /* ebp */
     *--sp = 0; /* ebx */
     *--sp = 0; /* esi */
@@ -119,13 +121,33 @@ static void dispatch_index(int idx, uint32_t *from_esp)
     gdt_set_tss_esp0(user_proc_kstack_top_index(idx));
     user_ctx_mark_running();
     if (!user_proc_started_at(idx))
-        prepare_first_stack(idx);
+        prepare_stack(idx, sched_enter_user);
     next_esp = user_proc_kern_esp_at(idx);
     rr_last = idx;
     quantum_left = SCHED_QUANTUM_TICKS;
     if (resume_here)
         return;
     sched_switch(from_esp, next_esp);
+}
+
+/* The owner is suspended, possibly in waitpid on our own branch of
+ * the process tree. Discard its continuation and enter the normal exit
+ * path on its stack. Only then may that path collect the current child. */
+_Noreturn void sched_exit_ancestor(int idx, void (*exit_entry)(void))
+{
+    int cur = user_proc_cur_index();
+
+    cpu_cli();
+    if (!session_on || cur < 0 || idx == cur || !user_proc_started_at(idx))
+        sched_panic("sched-owner");
+    prepare_stack(idx, exit_entry);
+    dispatch_index(idx, user_proc_kern_esp_ptr(cur));
+    sched_panic("sched-resumed-child");
+}
+
+_Noreturn void sched_lost_user(void)
+{
+    sched_panic("sched-sigint");
 }
 
 static void schedule_from(uint32_t *from_esp, int skip_cur)
@@ -187,6 +209,7 @@ int sched_run_loaded(void)
 
     session_on = 1;
     session_root = user_ident_pid();
+    user_proc_term_grant(session_root);
     session_result = USER_CTX_ERR;
     quantum_left = SCHED_QUANTUM_TICKS;
     rr_last = idx;
@@ -197,6 +220,7 @@ int sched_run_loaded(void)
     cpu_cli();
     gdt_set_tss_esp0(gdt_tss_esp0());
     session_on = 0;
+    user_proc_term_grant(0);
     return session_result;
 }
 
@@ -218,6 +242,10 @@ void sched_on_tick(int from_user)
 
     if (!session_on || !from_user || !user_ctx_running())
         return;
+    user_proc_sigint_poll();
+    if (!user_ctx_running() || !user_ident_held() ||
+        user_proc_cur_index() < 0)
+        sched_lost_user();
     if (quantum_left > 0)
         quantum_left--;
     if (quantum_left != 0)

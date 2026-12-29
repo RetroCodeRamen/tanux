@@ -218,7 +218,7 @@ rule 6).
 | Persistence | Immediate SRAM | Fast mode: `shutdown`, `reboot` and Ctrl+Alt+Del write the files to the boot floppy, and the next start loads them. A power cut loses the changes since then, and the next start warns. `mode=live` is accepted but works as `fast` and says so; live mode and `sync` come in 0.8. Missing `store.conf` means `fast` | A floppy is slow and has no battery RAM (C-036) |
 | Failed save | Cannot happen at power-off: SRAM is already written | The kernel prints `store: not saved:` and the reason, the machine keeps running, and `shutdown` or `reboot` prints `Shutdown denied` or `Reboot denied` with status 1 (C-055). Ctrl+Alt+Del stops too | A floppy can be full, write-protected, missing, exchanged or bad. Going on would lose the files; switching the power off still gives them up on purpose. The kernel messages are provisional |
 | Room for files | GBUFS size of the cartridge; a write fails when it is full | RAM holds 1 MiB, one saved copy 467 KiB; more shows as `the floppy is full` at shutdown | Two copies share the free floppy space, so that a failed save never damages the good one |
-| Terminal in a pipeline | Only the foreground stage owns the terminal | The pipe itself works as on the Game Boy (`docs/STREAMS.md`), but the first stage can still read keys with the key calls and draw on the screen, as in `pg FILE \| cat` | The PC has no terminal owner yet |
+| Terminal in a pipeline | Only the foreground stage owns the terminal | The last stage becomes the terminal owner for Ctrl+C and sibling kill, but the first stage can still read keys with the key calls and draw on the screen, as in `pg FILE \| cat` | Key and graphics access are not limited to the owner yet |
 | Errors with `>` | Descriptors 1 and 2 share one route | A pipe takes both, as on the Game Boy; a file redirect takes only descriptor 1, so error messages stay on the screen | Older PC behaviour, not changed by the pipes step |
 | Timer rate | 64 Hz VBlank | 100 Hz PIT; quantum still 2 ticks | PC timer hardware |
 | Process slots | 9 process slots | 5 held identities | Provisional. Enough for the deepest use today: G-Shell, Desk, Files, Notes and its menu. Each slot costs a 4 KiB kernel stack; `USER_PROC_SLOTS` can grow toward 16 |
@@ -253,9 +253,9 @@ rule 6).
   Overlay IDs stay below 255. The 13-byte `dir_next` entry holds
   the name; the ID is the returned int.
 - `gb_replace_if` is atomic in RAM: a failed replace keeps the old bytes.
-- Ctrl+C is recorded as SIGINT. Readline still discards it, so the
-  G-Shell prompt stays alive. Delivery to a non-root foreground job
-  is a later slice.
+- Ctrl+C delivers SIGINT to a non-root terminal owner, matching
+  Start+Select. At the G-Shell prompt the session root is not
+  interrupted.
 - Packed `procdemo`, `proc_root`, and `proc_peer` compile from unchanged
   `c_sdk/sdcc` sources. PC `send` / `recv` / `recv_wait` use one-byte
   inboxes and `procdemo` exchanges 42/43 and collects exit 7. The legacy
@@ -265,9 +265,9 @@ rule 6).
   `proc_info(pid, PROC_EXIT)`.
   GBC group deadlock status 125 is not implemented: PC returns -1 to one
   blocked receiver when no runnable/sleeping process can progress.
-- Direct children of a PID-1 child may signal sibling jobs. The Game
-  Boy also requires terminal ownership for that sibling rule. The PC
-  does not track terminal ownership yet.
+- Direct children of a PID-1 child may signal sibling jobs only
+  while they own the terminal, matching the Game Boy. Key and
+  graphics calls still do not require that ownership.
 - A failed detach or cleanup during `proc_signal` termination returns
   `SIG_DENIED`. GBC has no matching internal-failure result.
 - PC G-Shell history uses Up/Down at the prompt (owner C-012). GBC

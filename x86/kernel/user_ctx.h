@@ -190,6 +190,10 @@ int user_proc_can_kill(uint32_t caller, uint32_t pid);
 int user_proc_signal(uint32_t caller, uint32_t pid, uint32_t generation,
                      uint32_t sig);
 int user_proc_signals(uint32_t pid);
+void user_proc_term_grant(uint32_t pid);
+uint32_t user_proc_term_owner(void);
+/* Latch Ctrl+C as SIGINT to a non-root terminal owner. May not return. */
+void user_proc_sigint_poll(void);
 int user_proc_mail_send(uint32_t pid, uint32_t value);
 int user_proc_mail_recv(void);
 int user_proc_mail_full(uint32_t pid);

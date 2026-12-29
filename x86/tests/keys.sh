@@ -4,8 +4,8 @@
 # shared editor (C-042b), Esc deletes there as B and does not
 # submit a typed G-Shell line, a lone Ctrl tap is Start, a lone Alt tap
 # is Select, Ctrl or Alt held with a key without a chord types nothing,
-# Space types a space, Ctrl+C leaves the session running
-# because SIGINT is not delivered yet, and Ctrl+D still ends input.
+# Space types a space, Ctrl+C at the G-Shell prompt leaves the session
+# running, and Ctrl+D still ends input.
 # Writes only under x86/build. Does not touch physical disks or the
 # network. QEMU is not ThinkPad validation.
 set -eu

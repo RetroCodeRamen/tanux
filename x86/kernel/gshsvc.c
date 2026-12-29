@@ -296,7 +296,7 @@ int gsh_console_readline(uint32_t buf, uint32_t title, uint32_t flags)
 
         cpu_sti();
         power_poll();
-        (void)kbd_sigint_take();
+        user_proc_sigint_poll();
         vga_scroll_service();
         pad = kbd_pad_pressed();
         {

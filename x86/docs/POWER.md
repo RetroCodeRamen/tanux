@@ -171,8 +171,8 @@ test requires:
 
 - If a failed Ctrl+Alt+Del interrupts a full-screen text program such as
   `edit`, the messages stay on its screen until the program redraws.
-- Ctrl+C is recorded as SIGINT, but this kernel has no signal delivery
-  yet, so Ctrl+C currently has no process effect.
+- Ctrl+C delivers SIGINT to a non-root foreground job. At the
+  G-Shell prompt it leaves the session running.
 - Shift+PageUp / Shift+PageDown scroll the VGA console; see
   ARCHITECTURE.md.
 - isa-debug-exit and PIIX4 `0x604` run only when the test-only QEMU

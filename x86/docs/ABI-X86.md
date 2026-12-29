@@ -108,7 +108,15 @@ errno. `proc_kill_gen` stays forced termination with status 143. A
 default signal action ends the target with 128+n. Catching records a
 pending bit; a second identical caught signal escalates. The kernel
 never calls a handler and a pending signal does not wake a blocked
-call.
+call. Ctrl+C is the PC Start+Select chord (C-013): it delivers SIGINT
+to the current non-root terminal owner. A session-root program
+(parent PID 1) is not interrupted. Default action ends the owner with
+130; a catching owner records the pending bit. A second press after
+release ends a catching owner that has not polled. If a descendant is
+running while that owner waits, the scheduler starts the owner's exit
+on the owner's kernel stack, reaps the descendants, and does not
+return to the interrupted child. The waiting parent of the owner then
+collects status 130. No new `int 0x80` call was added.
 
 `open` is a read-only descriptor. It resolves a path against the live
 CWD or as an absolute path in the synthesized namespace, including
@@ -158,9 +166,10 @@ packed launch basename. `proc_snap` copies pid, parent, GBC-shaped
 state (the same codes as `PROC_STATE`),
 generation and a 16-byte name into a 32-byte user buffer.
 `proc_kill_gen` still accepts the caller's own live child with a
-matching generation, a sibling job of a PID-1 child, or any user
-process when the caller is itself a direct child of kernel PID 1
-(G-Shell, or a program started with kernel-shell `run`).
+matching generation, a sibling job of a PID-1 child when the caller
+owns the terminal and that parent is not waiting on the target, or
+any user process when the caller is itself a direct child of kernel
+PID 1 (G-Shell, or a program started with kernel-shell `run`).
 `proc_kill_gen` ends the target with status 143. `PROC_SIGNALS`
 (field 16) returns the live catch and pending byte, or 0 once the
 process has exited. If detach or cleanup fails inside a default
@@ -358,7 +367,7 @@ first. `clear` keeps history. Space types a space. Enter submits the
 line. Esc is B and does not submit, and at a PC text prompt Esc does
 not delete either. Game Boy readline B deletes the last character;
 Backspace is the PC delete key in text entry. Ctrl+C does not cancel
-readline. The VGA text console keeps a 400-line bounded
+readline at the G-Shell prompt. The VGA text console keeps a 400-line bounded
 scrollback in conventional RAM at `0x00090000` (see
 [ARCHITECTURE.md](ARCHITECTURE.md)). Console writes leave the
 interrupt flag unchanged. No new `int 0x80` call was added.
@@ -508,9 +517,11 @@ input fd, and output fd. Writer 0 means one stage. A non-zero writer
 makes a pipe: descriptors 1 and 2 of the writer go to descriptor 0 of
 the foreground child. Both must be direct children of the caller that
 are still staged. The input file goes to the first stage and the output
-file to the last; `-1` means none. Everything is checked before anything
-changes, so a refused call (`-EINVAL`, in the GBC C wrapper `-1`) leaves
-both children staged, and `sh` then kills them. On success both can run.
+file to the last; `-1` means none. If the caller owns the terminal, the
+last stage (the foreground PID) becomes the owner. Everything is checked
+before anything changes, so a refused call (`-EINVAL`, in the GBC C
+wrapper `-1`) leaves both children staged, and `sh` then kills them.
+On success both can run.
 
 There is one pipe in the system, 64 bytes, as in `docs/STREAMS.md`. A
 second `stream_bind` with a writer is refused until both processes of the
@@ -577,7 +588,7 @@ Keyboard mapping, matching GBC buttons:
 | Space | ordinary space; no button bit |
 | Tab | ordinary Tab; no button bit |
 | Ctrl+D | `GB_B` 32 and `GB_START` 128 in one `gb_key` result |
-| Ctrl+C | SIGINT only; no button bit |
+| Ctrl+C | SIGINT to the non-root terminal owner; no button bit |
 | Ctrl+Alt+Del | reboot through the kernel shutdown path; no button bit |
 | Up / Down at the G-Shell prompt | history; not delivered as buttons while readline owns the keyboard |
 | Alt held with Up / Down | Select+Up/Down history at the prompt |
@@ -623,7 +634,8 @@ at once. `spawn_stage` leaves the child staged until `stream_bind`.
 A nonzero EDX (SDK `spawn_fg`; `spawn` passes 0) makes it a foreground
 child: if the caller shows the canvas, the text screen returns before the
 call does, so the child can show the canvas whichever of the two runs
-first. A failed spawn leaves the canvas as it is.
+first. If the caller owns the terminal, that child becomes the owner.
+A failed spawn leaves the canvas as it is.
 Overlong paths or argv strings are rejected, not truncated. Overlay
 `write` commits in 64-byte chunks and returns the committed prefix.
 `wait` blocks the parent until that child exits or faults, then
@@ -737,4 +749,6 @@ the held peer's exit 7. Inspect other children with `proc_info(pid, PROC_EXIT)`.
 It does not translate PIDs.
 `proc_root` and `proc_peer` are fixed-PID GBC test fixtures and still need a
 shared fixture adaptation. `procdemo` uses actual parent/child identities.
-Ctrl+C foreground SIGINT and terminal ownership are not part of this change.
+This mailbox slice did not deliver Ctrl+C. The later SIGINT slice tracks
+the terminal owner for spawn_fg and stream_bind, delivers Ctrl+C as
+SIGINT to a non-root owner, and requires that owner for sibling kill.

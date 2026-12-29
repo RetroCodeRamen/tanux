@@ -223,7 +223,7 @@ static int stdin_fill_line(void)
 
         cpu_sti();
         power_poll();
-        (void)kbd_sigint_take();
+        user_proc_sigint_poll();
         vga_scroll_service();
         ch = kbd_getchar();
         if (ch < 0) {
@@ -492,6 +492,13 @@ int syscall_dispatch(uint32_t nr, uint32_t ebx, uint32_t ecx, uint32_t edx,
         *eax_out = err(SYS_EPERM);
         return SYSCALL_CONTINUED;
     }
+    user_proc_sigint_poll();
+    if (!user_ctx_running() || !user_ident_held()) {
+        if (status_out)
+            *status_out = user_ident_exit_status();
+        *eax_out = 0;
+        return SYSCALL_EXITED;
+    }
 
     switch (nr) {
     case SYS_EXIT:
@@ -530,8 +537,11 @@ int syscall_dispatch(uint32_t nr, uint32_t ebx, uint32_t ecx, uint32_t edx,
         }
         /* A foreground child may run before the caller reaches wait, so it
          * gets the screen now. No child, no change of screen. */
-        if (edx != 0)
+        if (edx != 0) {
             canvas_release(user_ident_pid());
+            if (user_proc_term_owner() == user_ident_pid())
+                user_proc_term_grant((uint32_t)pid);
+        }
         rc = pid;
         break;
     }

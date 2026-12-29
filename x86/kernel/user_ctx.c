@@ -13,6 +13,7 @@
 #include "user_ctx.h"
 #include "user_probe.h"
 #include "vga.h"
+#include "kbd.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -24,6 +25,7 @@ int user_ctx_cleanup(void);
 static int loaded_va_mapped(uint32_t virt);
 static int free_owned_pages(void);
 static int retire_after_run(int result);
+static void finish_to_kernel(int result);
 
 /* Shared with isr.S / user_probe: pusha + vector/error + hardware frame. */
 struct isr_frame {
@@ -133,6 +135,7 @@ _Static_assert(sizeof(((struct user_proc_slot *)0)->cwd) == USER_CWD_BYTES,
 _Static_assert(USER_PROC_SLOTS * USER_CWD_BYTES <= 190u,
                "CWD storage exceeds 190 static BSS bytes");
 
+static uint32_t term_owner;
 static int ctx_state;
 static int ctx_mode;
 static uint32_t ctx_code;
@@ -845,6 +848,14 @@ static void ident_mark_terminal(int result)
     if (!ident.held)
         return;
     /* Every end passes here: exit, fault, kill and a parent's end. */
+    if (ident.pid == term_owner) {
+        int pidx = slot_index_pid(ident.parent);
+
+        if (pidx >= 0 && user_ident_live_state(slots[pidx].ident.state))
+            term_owner = ident.parent;
+        else
+            term_owner = 0;
+    }
     canvas_release(ident.pid);
     pipe_release(ident.pid);
     if (cur_slot >= 0) {
@@ -1161,6 +1172,21 @@ static uint32_t slot_parent_of(uint32_t pid)
     return slots[idx].ident.parent;
 }
 
+static int pid_under(uint32_t pid, uint32_t ancestor)
+{
+    unsigned depth;
+    uint32_t cur = pid;
+
+    if (ancestor < 2u)
+        return 0;
+    for (depth = 0; cur >= 2u && depth < USER_PROC_SLOTS; depth++) {
+        if (cur == ancestor)
+            return 1;
+        cur = slot_parent_of(cur);
+    }
+    return 0;
+}
+
 int user_proc_can_kill(uint32_t caller, uint32_t pid)
 {
     uint32_t tparent;
@@ -1179,10 +1205,14 @@ int user_proc_can_kill(uint32_t caller, uint32_t pid)
      * G-Shell, or a program started with kernel-shell `run`. */
     if (cparent == USER_IDENT_PID_KERNEL)
         return 1;
-    /* Sibling jobs of a PID-1 child. Terminal ownership is not tracked yet. */
+    /* Sibling jobs of a PID-1 child, if the caller owns the terminal
+     * and no one is waiting for the target in the foreground. */
     if (cparent >= 2u && tparent == cparent) {
         pidx = slot_index_pid(cparent);
-        if (pidx >= 0 && slots[pidx].ident.parent == USER_IDENT_PID_KERNEL)
+        if (pidx >= 0 && slots[pidx].ident.parent == USER_IDENT_PID_KERNEL &&
+            term_owner == caller &&
+            !(slots[pidx].ident.state == USER_IDENT_WAITING &&
+              slots[pidx].wait_pid == (uint16_t)pid))
             return 1;
     }
     return 0;
@@ -1248,6 +1278,97 @@ static int proc_terminate_gen(uint32_t caller, uint32_t pid, uint32_t generation
 int user_proc_kill_gen(uint32_t caller, uint32_t pid, uint32_t generation)
 {
     return proc_terminate_gen(caller, pid, generation, USER_IDENT_STATUS_KILL);
+}
+
+void user_proc_term_grant(uint32_t pid)
+{
+    term_owner = pid;
+}
+
+uint32_t user_proc_term_owner(void)
+{
+    return term_owner;
+}
+
+/* Kernel-originated stop: Start+Select / Ctrl+C does not go through
+ * proc_signal authority. The current identity need not be the caller. */
+static int proc_terminate_kernel(uint32_t pid, uint32_t generation, int status)
+{
+    int idx;
+    uint32_t resume;
+
+    if (ident.held && cur_slot >= 0)
+        proc_save_working(cur_slot);
+    idx = slot_index_pid(pid);
+    if (idx < 0)
+        return -1;
+    if (slots[idx].ident.generation != generation)
+        return -1;
+    if (!user_ident_live_state(slots[idx].ident.state))
+        return -1;
+    resume = user_proc_current_pid();
+    if (user_ctx_detach_current() != 0)
+        return -1;
+    user_proc_reap_children(pid);
+    if (user_ctx_attach_pid(pid) != 0) {
+        if (pid_held(resume))
+            user_ctx_attach_pid(resume);
+        return -1;
+    }
+    ctx_exit_status = status;
+    if (user_ctx_cleanup() != 0) {
+        if (pid_held(resume))
+            user_ctx_attach_pid(resume);
+        return -1;
+    }
+    slots[idx].sigstate = 0;
+    wake_waiters_of(pid);
+    if (!pid_held(resume))
+        return -1;
+    if (user_ctx_attach_pid(resume) != 0)
+        return -1;
+    return 0;
+}
+
+static void exit_sigint(void)
+{
+    ctx_exit_status = 128 + USER_SIGINT;
+    finish_to_kernel(USER_CTX_EXIT);
+}
+
+void user_proc_sigint_poll(void)
+{
+    int idx;
+    uint32_t owner;
+    uint8_t caught;
+
+    if (!sched_active() || !user_ctx_running() || !ident.held)
+        return;
+    if (!kbd_sigint_take())
+        return;
+    owner = term_owner;
+    idx = slot_index_pid(owner);
+    if (idx < 0 || !user_ident_live_state(slots[idx].ident.state))
+        return;
+    if (slots[idx].ident.parent == USER_IDENT_PID_KERNEL)
+        return;
+    caught = (uint8_t)((slots[idx].sigstate >> 4) & 3u);
+    if ((caught & USER_SIGF_INT) && (slots[idx].sigstate & USER_SIGF_INT) == 0) {
+        slots[idx].sigstate = (uint8_t)(slots[idx].sigstate | USER_SIGF_INT);
+        return;
+    }
+    if (ident.pid == (uint16_t)owner) {
+        exit_sigint();
+        return;
+    }
+    /* Killing an ancestor also reaps us. Never restore this interrupt
+     * frame, and never switch onto a freed child stack. */
+    if (pid_under(ident.pid, owner))
+        sched_exit_ancestor(idx, exit_sigint);
+    if (proc_terminate_kernel(owner, slots[idx].ident.generation,
+                              128 + USER_SIGINT) != 0 ||
+        !ident.held || user_proc_cur_index() < 0 || !user_ctx_running())
+        sched_lost_user();
 }
 
 /* Mailboxes live in the identity slot, not in the saved working set.
@@ -1863,6 +1984,8 @@ int user_fd_bind(uint32_t writer, uint32_t child_pid, int in_fd, int out_fd)
     }
     slots[first_idx].staged = 0;
     slots[child_idx].staged = 0;
+    if (term_owner == ident.pid)
+        term_owner = child_pid;
     return USER_CTX_OK;
 }
 

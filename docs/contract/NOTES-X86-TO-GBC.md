@@ -15,6 +15,32 @@ do not read them before every step.
 
 ## Notes
 
+### 2026-12-29 — Ctrl+C while a foreground owner waits on a child (C-013, C-018; no clause change)
+
+**Nothing has to change in `c_sdk/` or on the Game Boy.** If Ctrl+C
+arrives while a descendant of the non-root terminal owner is running,
+the PC scheduler starts that owner's SIGINT exit on the owner's
+kernel stack, reaps the descendants, and does not return to the
+interrupted child. The owner's waiter collects status 130. A
+background sibling still cannot kill another sibling; the foreground
+owner can. Unchanged `gsh.c` still has `kill` and no `fg` or `bg`.
+Legacy `proc_root` / `proc_peer` PID 1/2 fixtures and GBC status-125
+group deadlock stay as before. The ramdisk is at 79 of 80 packed
+names.
+
+### 2026-12-28 — Ctrl+C delivers SIGINT to a non-root foreground job (C-013, C-018; no clause change)
+
+**Nothing has to change in `c_sdk/` or on the Game Boy.** PC Ctrl+C
+now matches Start+Select: SIGINT to the current non-root terminal
+owner. A catching owner is notified; a second press after release
+ends it. Session-root programs (parent PID 1: G-Shell, or kernel-shell
+`run`) are not interrupted. Unchanged `gsh.c` still has `kill` and
+no `fg` or `bg`. `spawn_fg` and `stream_bind` hand the terminal owner
+to the foreground child; sibling kill now requires that owner.
+Keyboard and graphics calls still do not require ownership. Legacy
+`proc_root` / `proc_peer` PID 1/2 fixtures and GBC status-125 group
+deadlock stay as in the previous note.
+
 ### 2026-12-28 — G-Shell-nested `peer_status` on the PC (C-003, C-017; no clause change)
 
 **Nothing has to change in `c_sdk/` or on the Game Boy.** PC mailbox

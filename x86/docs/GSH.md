@@ -106,7 +106,7 @@ boots the floppy image and uses `x86/tests/inject-keys.py` to drive:
 - `exit` returning to the kernel shell
 - packed `reboot` and `shutdown` are visible to `ls /usr/bin`; the
   focused power test drives those commands, Up/Down history, `clear`
-  keeping history, Ctrl+C leaving the session, and Ctrl+D closing
+  keeping history, Ctrl+C leaving the G-Shell prompt, and Ctrl+D closing
   G-Shell. The focused scrollback test fills the screen, walks
   Shift+PageUp until the boot greeting is visible, a 12-row
   Shift+PageUp shows the earlier `ls -l /usr/bin` name `orphan`,
