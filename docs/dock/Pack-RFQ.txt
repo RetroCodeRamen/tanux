@@ -1,0 +1,27 @@
+Unsent supplier inquiry / TanuX Dock C1
+
+Please quote a protected 1S lithium-polymer pack of about 5 Ah with a keyed
+factory harness and pack-mounted thermistor. Please identify the exact cell,
+protection board, wires, terminations and pack revision covered by your reply.
+
+1. What continuous discharge current is guaranteed for the complete assembly
+   after derating across temperature, state of charge and service life? If
+   the catalog shows both 5 A and 6 A, please explain which condition each
+   number describes. Include pulse current, duration, duty cycle, protection
+   trip delays, recovery and the limiting component.
+2. Please supply the permitted charge profile, voltage and tolerance,
+   precharge, termination and recharge limits, normal and maximum charge
+   current, permitted charge and discharge temperatures, and storage limits.
+   Include the thermistor curve, tolerance, wiring and physical location.
+3. What are the cell and protected-output undervoltage limits, recommended
+   system cutoff and restart conditions? Include overcurrent, short circuit
+   and overcharge behavior and any external protection requirements.
+4. Please attach drawings with maximum dimensions, lead exits, minimum bend
+   radius, connector contacts, polarity and wire gauge. What allowances for
+   swelling, support and service access do you require? Please include safety
+   documentation, transport test summary and lot traceability.
+
+We will provide measured peaks, pulse widths and temperatures before selection.
+We propose a continuous rating above 1.25 times the greater of 2.61 A or the
+worst measured peak including measurement uncertainty. Please flag any reason
+this criterion would be insufficient. This inquiry authorizes no purchase.

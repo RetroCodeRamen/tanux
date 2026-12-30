@@ -8,6 +8,16 @@ with these uses in mind without prematurely implementing them.
 
 ## L1 — Independent desktop web browser
 
+**First online milestone (2026-12-29).** Start with a small HTML 2–4
+subset on both editions. Use one [TanuX Dock service](dock/README.md)
+for browser and future application requests. The ESP32-S3 handles DNS,
+HTTP, certificate-checked TLS, document simplification and optional image
+reduction. Each client owns layout, navigation and history. Keep local
+documents available offline. The PC uses COM1 for this milestone.
+A native NIC, TCP/IP stack and host TLS can follow independently.
+
+### Longer-term PC engine research
+
 A native graphical x86 web browser based on a small, independent or niche
 browser project rather than Chromium, Gecko or WebKit. Ladybird is an example
 of the kind of independent engine the owner wants evaluated, not a commitment
@@ -16,7 +26,7 @@ that it will port to TanuX or fit the base memory budget.
 - Investigate genuinely portable independent engines and simpler HTML/CSS
   engines before choosing; evaluate platform dependencies, license,
   maintainability, security updates, memory use and real page workloads.
-- Begin with local documents and a basic graphical viewer, then DNS, sockets,
+- Begin with local documents and a basic graphical viewer, then evaluate native DNS, sockets,
   HTTP(S), established maintained TLS and certificate validation, tabs,
   downloads, accessibility and other capabilities as the target supports them.
 - Treat complex scripting, multimedia and contemporary web compatibility as

@@ -70,6 +70,15 @@ architecture-tagged packages with GBC, followed by PC-side SM83 GBX
 compatibility. Expand optional 0.8 GB Dock with an active RS-232 DE-9 interface
 for old-PC file transfer and authorized field console work.
 See [portable platform and Dock milestones](PORTABILITY-PC-DOCK.md).
+
+**2026-12-29 · [TanuX Dock Rev C1](dock/README.md).** Prioritize a common
+ESP32-backed browser service for both machines. The laptop uses COM1 for
+its first internet connection. Native Xircom networking can follow later.
+Both hosts can be online and transfer files concurrently. Dock input goes
+to the handheld only. Start with serial qualification and simulated link
+timing. See the [hardware dependencies](dock/VALIDATION.md) before connecting
+a console or selecting a pack. The offline milestones stay unchanged.
+
 Update (2026-12-24): the PC edition is under way and shipped its first floppy
 image in 0.7.4.1; see the current target and parity plan above.
 

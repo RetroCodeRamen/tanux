@@ -1,8 +1,8 @@
-# GB/UNIX — portable platform and GB Dock roadmap
+# TanuX — portable platform and dock roadmap
 
 Owner direction, 2026-12-21: retain native Game Boy Color GB/UNIX and add an independently bootable native 32-bit x86 edition, initially targeting the IBM ThinkPad 380ED. Application source, data and SDK semantics should work across targets; existing GBX SM83 executables should eventually run in a PC compatibility environment. The optional ESP32 GB Dock becomes a two-way link to vintage PCs and a field console tool for authorized network administration.
 
-Future plan, not implemented. Finish V11 memory, supervision, desktop work and physical GBC validation first. No cross-version binary or save preservation promise before 1.0. PC is not required for standalone GBC acceptance.
+For current PC progress see [platform parity](PLATFORM-PARITY.md). The dock is a bench design. Keep V11 memory, supervision, desktop work and physical GBC validation ahead of dock integration. See the [Rev C1 decision record](dock/README.md) and [test status](dock/VALIDATION.md). No cross-version binary or save preservation promise before 1.0. PC is not required for standalone GBC acceptance.
 
 ## Portable platform milestones
 
@@ -19,18 +19,20 @@ Future plan, not implemented. Finish V11 memory, supervision, desktop work and p
 
 | Milestone | Scope and acceptance |
 |---|---|
-| D0 — active serial adapter | ESP32, safe GBC voltage translation, independent regulated power, MAX3232-class transceiver, DE-9. Verify cable continuity, scope signals, power-off safety and loopback before connecting valuable hardware. |
+| D0 — active serial adapter | ESP32-S3, Pico link controller, gated GBC level translation, independent regulated power and a full TRSF3238E DE-9 DCE interface. Verify cable continuity, scope signals, power-off safety and loopback before connecting valuable hardware. |
 | D1 — framed common link | Synchronous GBC PHY to UART, version/capabilities, CRC, lengths, sequence/ACK, bounded buffering, credit flow control, timeouts and reconnect; both ROM profiles and hardware. |
-| D2 — PC file transfer | Companion client for vintage PC plus native GB/UNIX PC serial client; list, upload/download documents and compatible GBX, checksums, explicit overwrite confirmation, staged publish. |
+| D2 — two-host services | Independent dock-backed internet sessions and peer transfers from either native client. Support a companion client for vintage PCs later. List, push and pull documents and compatible GBX files. Check integrity and confirm overwrites before publishing staged data. |
 | D3 — field terminal | Native GBC terminal with raw dock UART mode, selectable baud/data/parity/stop/flow; VT100 subset, CR/LF, control keys, deliberate BREAK, scrollback, opt-in logs, keyboard support. Test authorized lab routers/switches and console adapters. |
 
-P0 and hardware research may proceed independently of active regression testing. PC implementation follows GBC desktop qualification. D0/D1 don't require the PC OS. No changes to current release numbering or compatibility policy.
+P0 and hardware research may proceed independently of active regression testing. D0/D1 don't require the PC OS. No changes to current release numbering or compatibility policy.
 
 ## Dock serial topology and safety
 
-GBC 6-pin link -> directional 5V/3.3V translation -> ESP32 synchronous
-PHY and buffered bridge -> 3.3V UART -> MAX3232 RS-232 transceiver ->
-dock DE-9 -> serial cable -> PC or network device.
+The [Rev C1 hardware plan](dock/HARDWARE.md) supersedes the direct ESP32
+link concept. The Pico handles synchronous link timing and input. A short
+3.3 V UART with RTS/CTS links it to the ESP32-S3. An independent UART
+connects the ESP32-S3 to the laptop through a TRSF3238E and female DE-9.
+Either host can join or leave independently.
 
 Game Boy Color link is 5 V logic, full-duplex synchronous with separate clock;
 ThinkPad RS-232 is asynchronous with positive and negative voltages.
@@ -51,15 +53,13 @@ straight-through male-to-female extension cable to ThinkPad DTE. For field
 console, provide appropriate DTE/DCE adapter or separate/selectable DTE
 port with output contention prevention; typical console cables expect a
 PC-style DTE host. RJ45 serial pinouts differ by manufacturer and are not
-Ethernet. Verify each equipment manual. Support RTS/CTS if required; leave
-unused lines unconnected, not power.
+Ethernet. Verify each equipment manual. Wire all nine contacts for the PC and qualify RTS/CTS. Never draw power from modem lines.
 
 Initial GBC serial 8192 Hz, 1024 B/s theoretical; 9600 8N1 UART ~960 B/s
 and 115200 8N1 ~11520 B/s. Real framed link is slower than raw; measure,
 buffer bursts, apply credits/backpressure, and qualify CGB fast serial
 before use. Raw field terminal and framed PC transfer modes are separate;
-never interpret device output as dock control. Default 9600 8N1 no flow,
-allow other settings. Optional local logs (avoid passwords/secrets),
+never interpret device output as dock control. For the future raw console, start at 9600 8N1 with configurable flow control. The PC bench target is 115200 8N1 with RTS/CTS. Optional local logs (avoid passwords/secrets),
 deliberate BREAK, control keys, external keyboard. USB-only console
 requires separate verified USB host hardware/software, not a passive cable.
 Authorized lab validation first.
@@ -70,7 +70,7 @@ Authorized lab validation first.
 - Pan Docs link pins: https://github.com/gbdev/pandocs/blob/master/src/External_Connectors.md
 - Game Boy serial signaling: https://dhole.github.io/post/gameboy_serial_1/
 - TI RS-232 levels: https://www.ti.com/lit/an/slla544/slla544.pdf
-- TI MAX3232: https://www.ti.com/lit/ds/symlink/max3232.pdf
+- TI TRSF3238E: https://www.ti.com/lit/ds/symlink/trsf3238e.pdf
 - Direction-controlled translator example: https://www.ti.com/product/SN74LVC2T45
 - Espressif hardware design: https://docs.espressif.com/projects/esp-hardware-design-guidelines/en/latest/esp32/schematic-checklist.html
 - Juniper console: https://www.juniper.net/documentation/us/en/hardware/mx960/topics/task/port-mx960-console-aux-connecting.html

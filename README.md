@@ -280,7 +280,9 @@ I want the Game Boy edition to feel less like a ROM that happens to have a shell
 
 The [agreed design direction](docs/DESIGN-DIRECTION.md) keeps TanuX Unix-inspired, with a native core, G-Shell automation, an approachable userspace scripting language (Lua preferred; structured BASIC fallback), and genuine native assembly/C development. Desk remains an original early GNOME 2-inspired, pointer-driven desktop with intentional System → Exit to shell, full-screen apps and lightweight controls rather than a general window compositor. Phase 1 is shipped; further consolidation and the interpreter remain planned.
 
-The planned **GB Dock** will provide external keyboard and mouse input, extra storage and network offload through the link port. Connecting a physical keyboard should reclaim the screen space used by the on-screen keyboard and free the Game Boy buttons for application shortcuts. Docked arrow keys should recall commands, with separate scrollback controls. Disconnecting the keyboard should restore handheld controls.
+The planned [TanuX Dock (Rev C1)](docs/dock/README.md) can serve a Game Boy Color and a serial laptop at the same time. The ESP32-S3 handles internet requests for both. With both connected, either host can push or pull shared files through the dock. The CardKB and trackball control the Game Boy only. The design is at the bench stage. See the [test results and hardware checklist](docs/dock/VALIDATION.md).
+
+Connecting a physical keyboard should reclaim the screen space used by the on-screen keyboard and free the Game Boy buttons for application shortcuts. Docked arrow keys should recall commands, with separate scrollback controls. Disconnecting the keyboard should restore handheld controls.
 
 The dock is a 1.0 release goal, not a requirement to run the Game Boy edition. The handheld must be able to edit, compile, link, save and execute native programs without a PC, network or dock. Programmable use of the built-in IR port and wireless file exchange are also planned. Custom cartridges and flashcart firmware research can wait.
 
