@@ -63,11 +63,11 @@ process when one exists. `iret` restores the saved user flags.
 | 25 | `init_switch` | mode | path | — | `-EPERM` |
 | 26 | `swap_policy` | on | — | — | Previous mode, always 0 |
 | 27 | `term_clear` | — | — | — | 0 |
-| 28 | `term_cell` | row | col | tile | 0, or `-EINVAL` |
+| 28 | `term_cell` | row | col | tile | 0, or `-EINVAL`. Bounds are 20×18 until that process calls `console_size`, then 80×25 (C-101). A refused call changes nothing |
 | 29 | `term_refresh` | — | — | — | 0 |
 | 30 | `term_key` | — | — | — | GBC button mask |
 | 31 | `term_poll` | — | — | — | Rising-edge mask, 0 none |
-| 32 | `term_rowcolor` | row | palette | — | 0, or `-EINVAL` |
+| 32 | `term_rowcolor` | row | palette | — | 0, or `-EINVAL`. Rows as for `term_cell`. A refused call changes nothing |
 | 33 | `term_getchar` | block | — | — | Byte, or `-1` if non-blocking and empty |
 | 34 | `proc_namechar` | pid | index | — | Name byte, 0 at end, `-1` if not held |
 | 35 | `proc_snap` | pid | buf | len | 0 after a 32-byte snapshot, or `-1` |
@@ -91,7 +91,7 @@ process when one exists. `iret` restores the saved user flags.
 | 53 | `display_info` | field | — | — | Display field value, or `-EINVAL` |
 | 54 | `input_info` | field | — | — | Input field value, or `-EINVAL` |
 | 55 | `store_info` | field | — | — | Store field value, or `-EINVAL` |
-| 56 | `console_size` | field | — | — | Console field value, or `-EINVAL` |
+| 56 | `console_size` | field | — | — | Console field value, or `-EINVAL`. A successful call also selects the native 80×25 `term_cell` map for that process (C-101) |
 | 57 | `gfx_tiles` | first | count | data | 0 after loading 16-byte tiles |
 | 58 | `gfx_row` | y + x·256 + count·65536 | cells | — | 0 after setting canvas cells |
 | 59 | `gfx_show` | page | — | — | 0; page 1 shows the canvas, 0 the text screen |
@@ -250,6 +250,19 @@ live text-console values: console text always lands on the native
 VGA text screen, also while a GBC-cell app owns the picture, so the
 20×18 canvas-mode grid is never reported here. The Game Boy
 reports its own 20-column console.
+
+A successful `console_size` call also sets that process's native
+terminal flag (C-101). Until then, `term_cell` accepts rows 0–17 and
+columns 0–19 and paints each cell across two VGA columns. After the
+call, `term_cell` accepts rows 0–24 and columns 0–79, one VGA cell
+each. Both grids honour `GB_REVERSE`. A refused `console_size` leaves
+the grid alone. The flag belongs to one process: children and parents
+do not share it, and a new process in a reused slot starts at 20×18.
+`term_cell` and `term_rowcolor` check the bounds of the caller's grid
+before they open the tile screen, so `-EINVAL` neither clears the
+display nor takes or drops keys. If the caller chose another grid than
+the one on screen, its next accepted drawing call clears the screen.
+`gb_power` is an SDK wrapper, not a new syscall: it uses calls 50 and 51.
 
 `gb_key_char` (Game Boy contract C-042) adds no call. The SDK reads
 one byte from `term_getchar` (33) without blocking and returns it as
@@ -559,9 +572,12 @@ rename, lookup of the original path fails. Overlay names are at most
 
 ## Game Boy terminal and process snapshot (P3i)
 
-The GBC 20×18 terminal is mapped onto the 80×25 VGA text console.
-GBC cell `(row, col)` occupies VGA row `row` and columns `col*2` and
-`col*2+1`. Palettes 0–7 (`term_rowcolor`) follow the Game Boy
+The GBC 20×18 terminal is mapped onto the 80×25 VGA text console
+until the process calls `console_size` (C-101). Until that call,
+cell `(row, col)` occupies VGA row `row` and columns `col*2` and
+`col*2+1`. After `console_size`, cell `(row, col)` occupies VGA
+row `row` and column `col` on the 80×25 grid. Palettes 0–7
+(`term_rowcolor`) follow the Game Boy
 `kernel/color.py` meaning, text colour on a row background, rendered
 with the PC palette tokens in `x86/kernel/palette.h` (C-043): 0 ink on
 cream, 1 cream on navy, 2 cream on teal, 3 cream on green, 4 ink on
@@ -573,7 +589,8 @@ Drawing and tile keyboard calls require a running user
 context and a held identity; `syscall_dispatch` already returns
 `-EPERM` without that identity, and the `term_*` handlers check the
 same condition. On process exit the kernel leaves tile mode, drains
-leftover keys, and clears VGA.
+leftover keys, and clears VGA. A process ended by `proc_kill` does not
+leave tile mode itself; the next process exit or readline does.
 
 Keyboard mapping, matching GBC buttons:
 
@@ -609,8 +626,8 @@ tile map is off, those waits apply Shift-scroll on the VGA console.
 Tile mode still discards Shift-scroll. Text `gb_getchar` remains the
 line-buffered `read(0)` path. Ctrl+D ends that line; an empty line
 is EOF. The PC SDK wrapper `gb_getchar_raw` is `term_getchar` with
-`block=1` and does not echo. Packed `pg` uses that wrapper for
-Space, Enter, `b` and `q`. No new `int 0x80` number was added.
+`block=1` and does not echo. Shared `pg` reads its keys with
+`gb_key` and `gb_key_char`. No new `int 0x80` number was added.
 
 `resolve` returns 255 for `/`, 1–7 for the synthesized directories
 (`/home` 1, `/usr` 2, `/usr/bin` 3, `/usr/local` 4, `/usr/local/bin` 5,

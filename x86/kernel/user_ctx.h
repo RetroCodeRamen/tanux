@@ -146,6 +146,9 @@ uint32_t user_proc_current_pid(void);
 /* Live CWD of the running identity. PID 1 and a missing slot use "/". */
 const char *user_cwd(void);
 int user_cwd_set(const char *path);
+/* C-101: 1 after this process called gb_console_size. */
+int user_proc_native_term(void);
+void user_proc_set_native_term(void);
 /* True when any held identity CWD is CANON or a descendant of CANON. */
 int user_cwd_any_under(const char *canon);
 /* Rewrite held CWDs after a same-parent directory rename. */

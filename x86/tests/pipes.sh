@@ -2,7 +2,7 @@
 # Focused QEMU check for pipes, streamtest and gbtop with several jobs.
 # sdstream (unchanged streamtest.c) passes. G-Shell pipelines give exact
 # output: ls | sort, cat | sort with both redirects, echo | wc, ls | pg and
-# cat FILE | pg. A long file passes the 64-byte pipe whole; a consumer that
+# cat FILE | pg. pg takes 4096 input bytes and refuses 4097. A long file passes the 64-byte pipe whole; a consumer that
 # stops early ends the pipeline (docs/STREAMS.md); a producer without a
 # terminal reads end of input. /usr/bin/cat prints the whole manual. gbtop
 # lists two running topworker jobs. Writes only under x86/build. Does not
@@ -31,7 +31,7 @@ fi
 rm -f "$SERIAL" "$QEMU_LOG" "$MONITOR" "$VGA"
 
 set +e
-timeout -k 2 240 "$QEMU" \
+timeout -k 2 300 "$QEMU" \
     -machine pc \
     -cpu pentium \
     -m 32 \
@@ -62,7 +62,8 @@ import os, re, socket, sys, time
 
 monitor, serial, vga, rootfs = sys.argv[1:5]
 PROMPT = "/home> "
-MORE = "-- More -- ("
+MORE = "--More--"
+END = "(END)"
 KEYS = {" ": "spc", "/": "slash", ".": "dot", "-": "minus",
         "|": "shift-backslash", "<": "shift-comma", ">": "shift-dot",
         "&": "shift-7"}
@@ -168,10 +169,11 @@ def dump_vga():
         chars = fh.read()[::2]
     return ["".join(map(chr, chars[r * 80:r * 80 + 80])) for r in range(25)]
 
-def wait_page(first, what):
+def wait_page(first, what, status=None):
+    want = MORE if status is None else status
     def test():
         rows = [row.rstrip() for row in dump_vga()]
-        return rows if rows[0] == first and MORE in rows[24] else None
+        return rows if rows[0] == first and want in rows[24] else None
     return wait_until(test, 10.0, what)
 
 wait_for("TanuX splash: waiting for key", 8.0)
@@ -212,16 +214,30 @@ try:
     # No second pipe.
     expect("cat /motd.txt | wc | wc", "sh: command failed\n", status="2")
 
-    # ls | pg pages, and the end of input returns to the shell.
+    # ls | pg pages; the last page waits for q.
     names = run("ls -l /usr/bin").splitlines()
     at = start("ls -l /usr/bin | pg")
-    for page in range((len(names) - 1) // 24):
-        rows = wait_page(names[page * 24], "ls | pg page %d" % (page + 1))
-        if rows[:24] != names[page * 24:page * 24 + 24]:
+    pages = (len(names) + 23) // 24
+    for page in range(pages):
+        last = page == pages - 1
+        rows = wait_page(
+            names[page * 24],
+            "ls | pg page %d" % (page + 1),
+            END if last else MORE,
+        )
+        shown = rows[: min(24, len(names) - page * 24)]
+        want = names[page * 24 : page * 24 + len(shown)]
+        if shown != want:
             raise SystemExit("ls | pg page %d is %r" % (page + 1, rows))
-        sendkey("spc")
-    if not finish(at).endswith("\n".join(names[-3:]) + "\n\n"):
-        raise SystemExit("ls | pg did not end with the last names")
+        if last:
+            if not any(n in "\n".join(rows[:24]) for n in names[-3:]):
+                raise SystemExit("ls | pg last page missed the last names")
+            sendkey("q")
+        else:
+            sendkey("spc")
+    got = finish(at) # waits for the prompt and strips it
+    if got != "":
+        raise SystemExit("ls | pg printed %r" % got)
 
     # cat FILE | pg, with q before the end.
     text = "".join(manual.splitlines(True)[:60])
@@ -234,7 +250,41 @@ try:
     sendkey("spc")
     wait_page(lines[24], "second page of cat FILE | pg")
     sendkey("q")
-    finish(at)
+    got = finish(at)
+    if got != "":
+        raise SystemExit("cat FILE | pg printed %r" % got)
+
+    # PG_STDIN_MAX: exactly 4096 bytes are paged, the 4097th is refused.
+    if len(motd) != 128:
+        raise SystemExit("motd.txt is %d bytes, not 128" % len(motd))
+    def quiet(cmd):
+        got = run(cmd)
+        if got != "":
+            raise SystemExit("%r printed %r" % (cmd, got))
+    quiet("cat /motd.txt > a")
+    src, dst = "a", "b"
+    for _ in range(5): # 128 * 32 = 4096
+        quiet("cat %s > %s" % (src, dst))
+        quiet("cat %s >> %s" % (src, dst))
+        src, dst = dst, src
+    limit = motd * 32
+    expect("wc < " + src, counts(limit))
+    lines = limit.splitlines()
+    at = start("pg < " + src)
+    for top in range(0, len(lines), 24):
+        status = MORE if top + 24 < len(lines) else END
+        want = lines[top:top + 24]
+        want += [""] * (24 - len(want)) + [status]
+        wait_until(lambda: [row.rstrip() for row in dump_vga()] == want,
+                   10.0, "4096-byte pg input, line %d" % top)
+        sendkey("spc") # on the last page this quits
+    got = finish(at)
+    if got != "":
+        raise SystemExit("pg with 4096 bytes printed %r" % got)
+    expect("status", "0\n")
+    quiet("echo >> " + src) # one more byte
+    expect("wc < " + src, counts(limit + "\n"))
+    expect("pg < " + src, "Out of memory\n", status="1")
     expect("jobs", "")
 
     # gbtop shows several running programs.

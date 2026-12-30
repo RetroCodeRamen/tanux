@@ -280,6 +280,15 @@ elif name == "gsh-relaunch":
         run_line(sock, "help")
         if not wait_for(HELP, 4.0):
             raise SystemExit("kernel-shell help missed the full command list")
+        # Outside G-Shell the shared programs are refused (C-055d).
+        for prog, denied in (("reboot", "Reboot denied"),
+                             ("shutdown", "Shutdown denied")):
+            prompts = serial_text().count("tanux> ")
+            run_line(sock, "run " + prog)
+            if not wait_for(denied + "\nloader: exit status 1\n", 8.0):
+                raise SystemExit("run %s did not print %r and exit 1" % (prog, denied))
+            if not wait_count("tanux> ", prompts + 1, 6.0):
+                raise SystemExit("tanux prompt missing after run " + prog)
         run_line(sock, "gsh")
     finally:
         sock.close()

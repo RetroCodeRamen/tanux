@@ -150,11 +150,16 @@ CSDK_CLI_SRC_fileops := $(CSDK)/sdcc/fileops.c
 # Endless background workload for jobs and gbtop (Game Boy name).
 CSDK_CLI += topworker
 CSDK_CLI_SRC_topworker := $(CSDK)/sdcc/gbtop_worker.c
+# Shared pg, reboot and shutdown (C-054b, C-055d). Retire the PC-only copies.
+CSDK_CLI += pg reboot shutdown
+CSDK_CLI_SRC_pg := $(CSDK)/sdcc/pg.c
+CSDK_CLI_SRC_reboot := $(CSDK)/sdcc/reboot.c
+CSDK_CLI_SRC_shutdown := $(CSDK)/sdcc/shutdown.c
 CSDK_CLI_ROOTFS := $(addprefix $(BUILD)/rootfs/,$(CSDK_CLI))
 
-# Sources that build unchanged but would fail at run time until their
-# c_sdk open flags change (docs/PARITY-NOTES.md). abi-test compiles and
-# links them; they are not packed. To pack one, move it to CSDK_CLI.
+# Sources that now open with O_RDWR|O_CREAT but are not packed yet
+# (docs/PARITY-NOTES.md). abi-test compiles and links them. To pack
+# one, move it to CSDK_CLI and add a run-time test.
 CSDK_WAIT := cfile cblock
 CSDK_CLI_SRC_cfile := $(CSDK)/examples/cfile.c
 CSDK_CLI_SRC_cblock := $(CSDK)/examples/cblock.c
@@ -192,7 +197,7 @@ QEMU_SNAPSHOT := $(BUILD)/qemu-snapshot
 override QEMU := $(QEMU_SNAPSHOT)
 export QEMU QEMU_REAL
 
-.PHONY: layout-test persist-test all image kernel boot stage2 splash ramdisk user sdk check-toolchain test smoke memory userprobe userreturn userctx userident userfd ramdisk-test syscall-test loader-test sdkapps-test spawn-test gsh-test splash-test dirs-test textapps-test writefs-test power-test scrollback-test pager-test manual-test sched-test jobs-test pipes-test keys-test cli-test etc-test display-test input-test store-test console-test palette-test canvas-test mouse-test gbui-test desk-test files-test paint-test abi-test hwtest-test clean
+.PHONY: layout-test persist-test all image kernel boot stage2 splash ramdisk user sdk check-toolchain test smoke memory userprobe userreturn userctx userident userfd ramdisk-test syscall-test loader-test sdkapps-test spawn-test gsh-test splash-test dirs-test textapps-test writefs-test power-test scrollback-test pager-test manual-test sched-test jobs-test pipes-test keys-test cli-test etc-test display-test input-test store-test console-test palette-test canvas-test mouse-test gbui-test desk-test files-test paint-test abi-test hwtest-test hwtest-dir-test clean
 
 all: image
 
@@ -406,7 +411,7 @@ $(GBUI_LIB:%=$(BUILD)/apps/%.c): $(BUILD)/apps/%.c: $(CSDK)/sdcc/lib/%.c | $(BUI
 $(GBUI_LIB:%=$(BUILD)/sdk_%.o): $(BUILD)/sdk_%.o: $(BUILD)/apps/%.c $(GBUI_HDRS) $(SHARED_INC)/mouse.h $(SDK_INC)/process.h $(SDK_INC)/string.h $(SDK_INC)/streams.h $(SDK_INC)/unistd.h | $(BUILD)
 	$(CC) $(CSDK_APP_CFLAGS) -I$(SHARED_INC) -c $< -o $@
 
-$(BUILD)/sdk_power.o: $(ROOT)/sdk/lib/power.c $(SDK_INC)/tanux_power.h $(SDK_INC)/tanux_sys.h | $(BUILD)
+$(BUILD)/sdk_power.o: $(ROOT)/sdk/lib/power.c $(SDK_INC)/gbunix.h $(SDK_INC)/tanux_power.h $(SDK_INC)/tanux_sys.h | $(BUILD)
 	$(CC) $(SDK_CFLAGS) -c $< -o $@
 
 $(BUILD)/sdk_display.o: $(ROOT)/sdk/lib/display.c $(SDK_INC)/tanux_display.h $(SDK_INC)/tanux_sys.h | $(BUILD)
@@ -568,9 +573,6 @@ $(BUILD)/jobloop.o: $(ROOT)/user/jobloop.c $(SDK_INC)/process.h $(SDK_INC)/stdio
 $(BUILD)/ovfill.o: $(ROOT)/user/ovfill.c $(SDK_INC)/unistd.h $(SDK_INC)/stdio.h $(SDK_INC)/string.h | $(BUILD)
 	$(CC) $(SDK_CFLAGS) -c $< -o $@
 
-$(BUILD)/reboot.o: $(ROOT)/user/reboot.c $(SDK_INC)/tanux_power.h $(SDK_INC)/stdio.h | $(BUILD)
-	$(CC) $(SDK_CFLAGS) -c $< -o $@
-
 $(BUILD)/screen.o: $(ROOT)/user/screen.c $(SDK_INC)/tanux_display.h $(SDK_INC)/stdio.h | $(BUILD)
 	$(CC) $(SDK_CFLAGS) -c $< -o $@
 
@@ -580,13 +582,7 @@ $(BUILD)/inputprog.o: $(ROOT)/user/input.c $(SDK_INC)/tanux_input.h $(SDK_INC)/s
 $(BUILD)/storeprog.o: $(ROOT)/user/store.c $(SDK_INC)/tanux_store.h $(SDK_INC)/stdio.h | $(BUILD)
 	$(CC) $(SDK_CFLAGS) -c $< -o $@
 
-$(BUILD)/shutdown.o: $(ROOT)/user/shutdown.c $(SDK_INC)/tanux_power.h $(SDK_INC)/stdio.h | $(BUILD)
-	$(CC) $(SDK_CFLAGS) -c $< -o $@
-
-$(BUILD)/pg.o: $(ROOT)/user/pg.c $(SDK_INC)/gbunix.h $(SDK_INC)/unistd.h | $(BUILD)
-	$(CC) $(SDK_CFLAGS) -c $< -o $@
-
-$(BUILD)/conprobe.o: $(ROOT)/user/conprobe.c $(SDK_INC)/gbui.h $(SDK_INC)/gbunix.h $(SDK_INC)/process.h | $(BUILD)
+$(BUILD)/conprobe.o: $(ROOT)/user/conprobe.c $(SDK_INC)/gbui.h $(SDK_INC)/gbunix.h $(SDK_INC)/process.h $(SDK_INC)/string.h $(SDK_INC)/tanux_display.h $(SDK_INC)/tanux_sys.h | $(BUILD)
 	$(CC) $(SDK_CFLAGS) -c $< -o $@
 
 $(BUILD)/conprobe.elf: $(SDK_LIB_OBJS) $(BUILD)/conprobe.o $(ROOT)/user/user.ld
@@ -685,9 +681,6 @@ $(BUILD)/jobloop.elf: $(SDK_LIB_OBJS) $(BUILD)/jobloop.o $(ROOT)/user/user.ld
 $(BUILD)/ovfill.elf: $(SDK_LIB_OBJS) $(BUILD)/ovfill.o $(ROOT)/user/user.ld
 	$(LD) $(USER_LDFLAGS) -T $(ROOT)/user/user.ld -o $@ $(SDK_LIB_OBJS) $(BUILD)/ovfill.o
 
-$(BUILD)/reboot.elf: $(SDK_LIB_OBJS) $(BUILD)/reboot.o $(ROOT)/user/user.ld
-	$(LD) $(USER_LDFLAGS) -T $(ROOT)/user/user.ld -o $@ $(SDK_LIB_OBJS) $(BUILD)/reboot.o
-
 $(BUILD)/screen.elf: $(SDK_LIB_OBJS) $(BUILD)/screen.o $(ROOT)/user/user.ld
 	$(LD) $(USER_LDFLAGS) -T $(ROOT)/user/user.ld -o $@ $(SDK_LIB_OBJS) $(BUILD)/screen.o
 
@@ -696,12 +689,6 @@ $(BUILD)/input.elf: $(SDK_LIB_OBJS) $(BUILD)/inputprog.o $(ROOT)/user/user.ld
 
 $(BUILD)/store.elf: $(SDK_LIB_OBJS) $(BUILD)/storeprog.o $(ROOT)/user/user.ld
 	$(LD) $(USER_LDFLAGS) -T $(ROOT)/user/user.ld -o $@ $(SDK_LIB_OBJS) $(BUILD)/storeprog.o
-
-$(BUILD)/shutdown.elf: $(SDK_LIB_OBJS) $(BUILD)/shutdown.o $(ROOT)/user/user.ld
-	$(LD) $(USER_LDFLAGS) -T $(ROOT)/user/user.ld -o $@ $(SDK_LIB_OBJS) $(BUILD)/shutdown.o
-
-$(BUILD)/pg.elf: $(SDK_LIB_OBJS) $(BUILD)/pg.o $(ROOT)/user/user.ld
-	$(LD) $(USER_LDFLAGS) -T $(ROOT)/user/user.ld -o $@ $(SDK_LIB_OBJS) $(BUILD)/pg.o
 
 $(BUILD)/schedprog.o: $(ROOT)/user/sched.c $(SDK_INC)/process.h $(SDK_INC)/stdio.h $(SDK_INC)/unistd.h | $(BUILD)
 	$(CC) $(SDK_CFLAGS) -c $< -o $@
@@ -775,9 +762,6 @@ $(BUILD)/jobloop.bin: $(BUILD)/jobloop.elf
 $(BUILD)/ovfill.bin: $(BUILD)/ovfill.elf
 	$(OBJCOPY) -O binary $< $@
 
-$(BUILD)/reboot.bin: $(BUILD)/reboot.elf
-	$(OBJCOPY) -O binary $< $@
-
 $(BUILD)/screen.bin: $(BUILD)/screen.elf
 	$(OBJCOPY) -O binary $< $@
 
@@ -785,12 +769,6 @@ $(BUILD)/input.bin: $(BUILD)/input.elf
 	$(OBJCOPY) -O binary $< $@
 
 $(BUILD)/store.bin: $(BUILD)/store.elf
-	$(OBJCOPY) -O binary $< $@
-
-$(BUILD)/shutdown.bin: $(BUILD)/shutdown.elf
-	$(OBJCOPY) -O binary $< $@
-
-$(BUILD)/pg.bin: $(BUILD)/pg.elf
 	$(OBJCOPY) -O binary $< $@
 
 $(BUILD)/rootfs/sched: $(ROOT)/tools/packgbx.py $(BUILD)/schedprog.elf $(BUILD)/schedprog.bin | $(BUILD)
@@ -928,10 +906,6 @@ $(BUILD)/rootfs/ovfill: $(ROOT)/tools/packgbx.py $(BUILD)/ovfill.elf $(BUILD)/ov
 	mkdir -p $(BUILD)/rootfs
 	python3 $(ROOT)/tools/packgbx.py --elf $(BUILD)/ovfill.elf --bin $(BUILD)/ovfill.bin --out $@
 
-$(BUILD)/rootfs/reboot: $(ROOT)/tools/packgbx.py $(BUILD)/reboot.elf $(BUILD)/reboot.bin | $(BUILD)
-	mkdir -p $(BUILD)/rootfs
-	python3 $(ROOT)/tools/packgbx.py --elf $(BUILD)/reboot.elf --bin $(BUILD)/reboot.bin --out $@
-
 $(BUILD)/rootfs/screen: $(ROOT)/tools/packgbx.py $(BUILD)/screen.elf $(BUILD)/screen.bin | $(BUILD)
 	mkdir -p $(BUILD)/rootfs
 	python3 $(ROOT)/tools/packgbx.py --elf $(BUILD)/screen.elf --bin $(BUILD)/screen.bin --out $@
@@ -943,14 +917,6 @@ $(BUILD)/rootfs/input: $(ROOT)/tools/packgbx.py $(BUILD)/input.elf $(BUILD)/inpu
 $(BUILD)/rootfs/store: $(ROOT)/tools/packgbx.py $(BUILD)/store.elf $(BUILD)/store.bin | $(BUILD)
 	mkdir -p $(BUILD)/rootfs
 	python3 $(ROOT)/tools/packgbx.py --elf $(BUILD)/store.elf --bin $(BUILD)/store.bin --out $@
-
-$(BUILD)/rootfs/shutdown: $(ROOT)/tools/packgbx.py $(BUILD)/shutdown.elf $(BUILD)/shutdown.bin | $(BUILD)
-	mkdir -p $(BUILD)/rootfs
-	python3 $(ROOT)/tools/packgbx.py --elf $(BUILD)/shutdown.elf --bin $(BUILD)/shutdown.bin --out $@
-
-$(BUILD)/rootfs/pg: $(ROOT)/tools/packgbx.py $(BUILD)/pg.elf $(BUILD)/pg.bin | $(BUILD)
-	mkdir -p $(BUILD)/rootfs
-	python3 $(ROOT)/tools/packgbx.py --elf $(BUILD)/pg.elf --bin $(BUILD)/pg.bin --out $@
 
 $(BUILD)/rootfs/spawn: $(ROOT)/tools/packgbx.py $(BUILD)/spawn.elf $(BUILD)/spawn.bin | $(BUILD)
 	mkdir -p $(BUILD)/rootfs
@@ -993,6 +959,9 @@ $(BUILD)/notesmenu.o: $(GBUI_HDRS) $(SDK_INC)/shell_args.h
 $(BUILD)/files.o $(BUILD)/fileview.o: $(GBUI_HDRS) $(SDK_INC)/shell_args.h $(SDK_INC)/process.h
 $(BUILD)/fileops.o: $(GBUI_HDRS) $(SDK_INC)/shell_args.h $(SDK_INC)/streams.h
 $(BUILD)/paint.o: $(SDK_INC)/gfx.h $(SDK_INC)/gbunix.h $(SDK_INC)/shell_args.h
+$(BUILD)/pg.o: $(SDK_INC)/gbunix.h $(SDK_INC)/unistd.h $(SDK_INC)/shell_args.h
+$(BUILD)/reboot.o: $(SDK_INC)/gbunix.h $(SDK_INC)/shell_args.h $(SDK_INC)/string.h
+$(BUILD)/shutdown.o: $(SDK_INC)/gbunix.h
 $(BUILD)/desk.o: CSDK_CLI_CFLAGS += -I$(SHARED_INC)
 $(BUILD)/desk.o: $(SDK_INC)/gfx.h $(SDK_INC)/input.h $(SDK_INC)/gbunix.h \
 	$(SDK_INC)/process.h $(SHARED_INC)/mouse.h $(SHARED_INC)/desk_art.h
@@ -1175,7 +1144,10 @@ abi-test: check-toolchain $(BUILD)/gfxshim.elf $(CSDK_WAIT_ELFS)
 hwtest-test: image
 	sh $(ROOT)/tests/hwtest.sh
 
-test: layout-test files-test paint-test persist-test desk-test gbui-test mouse-test smoke memory userprobe userreturn userctx userident userfd ramdisk-test syscall-test loader-test sdkapps-test spawn-test gsh-test splash-test dirs-test textapps-test writefs-test power-test scrollback-test pager-test manual-test sched-test jobs-test pipes-test keys-test cli-test etc-test display-test input-test store-test console-test palette-test canvas-test abi-test hwtest-test
+hwtest-dir-test: image
+	sh $(ROOT)/tests/hwtest-dir.sh
+
+test: layout-test files-test paint-test persist-test desk-test gbui-test mouse-test smoke memory userprobe userreturn userctx userident userfd ramdisk-test syscall-test loader-test sdkapps-test spawn-test gsh-test splash-test dirs-test textapps-test writefs-test power-test scrollback-test pager-test manual-test sched-test jobs-test pipes-test keys-test cli-test etc-test display-test input-test store-test console-test palette-test canvas-test abi-test hwtest-dir-test hwtest-test
 
 clean:
 	rm -rf $(BUILD)

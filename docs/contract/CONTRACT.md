@@ -740,7 +740,7 @@ The README warning "TanuX is not stable — yet" stays until the owner declares
 | Editor cancel / refuse / save fail | 0 / 2 / 3; `Cancelled.` / — / `Save failed` |
 | Typing past the line limit | extra keys not shown and not submitted |
 
-#### C-100 PC self-test `hwtest`
+#### C-100b PC self-test `hwtest`
 - The PC packs `/usr/bin/hwtest`, so the owner can test each build on the
   real machine. It has the name and the `PASS` / `FAIL` / `SKIP` summary of
   the Game Boy `hwtest`, but its own source, `x86/user/hwtest.c`. This is a
@@ -752,10 +752,32 @@ The README warning "TanuX is not stable — yet" stays until the owner declares
   `ALL TESTS PASSED`, `DONE; SOME SKIPPED` or `TESTS FAILED`, as on the Game
   Boy. Exit status is 1 after any failure and 0 otherwise.
 - The full report goes to `/home/hwtest.log`.
+- The automatic checks work only in a `/home/hwt.d` that the same run
+  created and entered, and remove it afterwards. If the name is taken or
+  either step fails, `hwtest` prints `Cannot use folder` and
+  `/home/hwt.d`, leaves existing files alone and exits 1.
 - Reboot and power off are offered last and are not counted as checks.
 - Every PC step that adds or changes a user-visible feature adds or updates
   its `hwtest` check in the same step (owner rule, 2026-12-23). A `SKIP`
   that a step makes testable becomes a real check in that step.
+
+Check: `x86/tests/hwtest-dir.sh`.
+
+#### C-101 PC dual-mode terminal map
+Until a PC process calls `gb_console_size`, `term_cell` keeps the Game
+Boy canvas-mode 20×18 map: cell `(row, col)` occupies VGA row `row`
+and columns `col*2` and `col*2+1`. A successful `gb_console_size`
+call selects the live 80×25 map for that process: one cell per VGA
+cell. Both maps honour `GB_REVERSE`. The choice belongs to that
+process only and ends with it. A `term_cell` or `term_rowcolor` call
+outside the caller's map is refused before the screen or the keys are
+taken. Shared `pg` calls `gb_console_size` before drawing. Game Boy
+tile programs that never call it (`gbtop`, `edit`, `termdemo`) keep
+the doubled map. This is a PC-only mechanism so unchanged shared
+sources can draw at the console size they query. Provisional until
+every shared text app calls `gb_console_size`. No new syscall number.
+
+Check: `conprobe grid` in `x86/tests/console.sh`.
 
 ### Owner direction
 
@@ -796,8 +818,8 @@ in the owner session's queue.
 | PC | `gb_input_read` has PAD and POINTER but no TEXT mode; no `gb_pointer` or `gb_keyboard_show` | C-021, C-022, C-033 | Queued: P4e2 |
 | PC | No `/proc`, so Desk's Places › Processes opens Files with `Unavailable` | C-006, C-034 | Not queued yet |
 | PC | Live floppy mode and `sync` | C-036 | 0.8 |
-| PC | Ships its own `pg`, `reboot` and `shutdown`; `gb_power` missing | C-054, C-055 | Queued: P4g |
-| PC | Has the C-056 names, but still at Game Boy limits; takes 8 `argv` entries, the Game Boy 20 | C-044 | Queued: P4g |
+| PC | Has the C-056 names, but still at Game Boy limits except `PG_STDIN_MAX`; takes 8 `argv` entries, the Game Boy 20 | C-044 | Queued: P4g |
+| PC | `curses.h` keeps `LINES` 18 and `COLS` 20, so `edit` and `termdemo` stay on the 20×18 map (C-101) | C-051 | With C-101 |
 | PC | Argument text over 37 bytes is cut for `shell_args` programs; a typed input line over 71 is discarded | C-008 | Queued: P4g |
 | PC | Packs shared sources as `args` and `formattest`, and its loader example as `hello` | C-007 | Queued: P4g |
 | PC | Children start with console descriptors 0–2, not empty ones | C-017 | Later; shared apps must not depend on it |
@@ -816,7 +838,7 @@ the safe-to-turn-off message; 400 kept lines and Shift scroll keys; Backspace
 timing at the prompt; Esc not deleting at the prompt; PC-only programs `screen`, `input`, `store`,
 `jobloop` and `conprobe`; PC `hwtest`; packed `/etc/*.conf` files; extra
 compiler warnings kept visible for shared sources; `gb_console_size` 80 x 25
-x 400.
+x 400; dual-mode `term_cell` map until `gb_console_size` (C-101).
 
 ## Open questions for the owner
 
@@ -843,6 +865,12 @@ OQ-8 G-Shell starts in `/home`; OQ-9 config format; OQ-10 pager names; OQ-11
 
 Newest first. Entries up to 2026-12-24 are in the archive.
 
+- 2026-12-30 (PC hwtest work directory): PC builder. C-100 → C-100b.
+  `hwtest` works only in a directory it created and refuses a taken name.
+- 2026-12-30 (PC shared pg, reboot and shutdown): PC builder. New C-101.
+  Closed the PC gap that shipped its own `pg`, `reboot` and `shutdown`
+  and lacked `gb_power`. The build uses the unchanged shared sources.
+  `GB_REBOOT_CONFIRM` is 0 (C-055d). Gap row for the PC `curses.h`.
 - 2026-12-28 (PC Ctrl+C SIGINT): PC builder. Gap table only, no clause
   change: Ctrl+C delivers SIGINT to a non-root foreground job (C-013,
   C-018).

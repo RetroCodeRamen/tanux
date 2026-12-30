@@ -16,8 +16,67 @@
 
 static uint8_t cells[TERM_GB_ROWS][TERM_GB_COLS];
 static uint8_t row_pal[TERM_GB_ROWS];
+static uint8_t native_cells[TERM_NATIVE_ROWS][TERM_NATIVE_COLS];
+static uint8_t native_pal[TERM_NATIVE_ROWS];
 static int tile_on;
+static int native_on;
 static uint8_t pad_holdoff;
+
+static unsigned grid_rows(int native)
+{
+    return native ? TERM_NATIVE_ROWS : TERM_GB_ROWS;
+}
+
+static unsigned grid_cols(int native)
+{
+    return native ? TERM_NATIVE_COLS : TERM_GB_COLS;
+}
+
+static unsigned term_rows(void)
+{
+    return grid_rows(native_on);
+}
+
+static unsigned term_cols(void)
+{
+    return grid_cols(native_on);
+}
+
+/* Bounds of the grid the caller would draw on. Checked before
+ * enter_tile, so a refused call neither clears the screen nor takes
+ * the keys. */
+static int in_grid(uint32_t row, uint32_t col)
+{
+    int want = user_proc_native_term();
+
+    return row < grid_rows(want) && col < grid_cols(want);
+}
+
+static uint8_t tile_at(unsigned row, unsigned col)
+{
+    return native_on ? native_cells[row][col] : cells[row][col];
+}
+
+static uint8_t pal_at(unsigned row)
+{
+    return native_on ? native_pal[row] : row_pal[row];
+}
+
+static void tile_set(unsigned row, unsigned col, uint8_t tile)
+{
+    if (native_on)
+        native_cells[row][col] = tile;
+    else
+        cells[row][col] = tile;
+}
+
+static void pal_set(unsigned row, uint8_t pal)
+{
+    if (native_on)
+        native_pal[row] = pal;
+    else
+        row_pal[row] = pal;
+}
 
 /*
  * Game Boy row palettes 0-7 (gb_rowcolor) as token attributes. The
@@ -45,15 +104,18 @@ static uint8_t pal_attr(uint8_t pal, int reverse)
 
 static void paint_cell(unsigned row, unsigned col)
 {
-    uint8_t tile = cells[row][col];
+    uint8_t tile = tile_at(row, col);
     uint8_t ch = (uint8_t)(tile & 0x7Fu);
-    uint8_t attr = pal_attr(row_pal[row], (tile & GB_REVERSE) != 0);
-    unsigned vcol = col * 2u;
+    uint8_t attr = pal_attr(pal_at(row), (tile & GB_REVERSE) != 0);
 
     if (ch < 32u || ch > 126u)
         ch = ' ';
-    vga_put_cell(row, vcol, (char)ch, attr);
-    vga_put_cell(row, vcol + 1u, ' ', attr);
+    if (native_on) {
+        vga_put_cell(row, col, (char)ch, attr);
+        return;
+    }
+    vga_put_cell(row, col * 2u, (char)ch, attr);
+    vga_put_cell(row, col * 2u + 1u, ' ', attr);
 }
 
 static void take_keys(void)
@@ -81,23 +143,39 @@ void term_canvas_keys(int on)
         give_keys();
 }
 
-static void enter_tile(void)
+static void fill_map(void)
 {
     unsigned r;
     unsigned c;
+    unsigned rows = term_rows();
+    unsigned cols = term_cols();
 
-    if (tile_on)
+    for (r = 0; r < rows; r++) {
+        pal_set(r, 0);
+        for (c = 0; c < cols; c++)
+            tile_set(r, c, ' ');
+    }
+}
+
+static void enter_tile(void)
+{
+    int want = user_proc_native_term();
+
+    if (tile_on && native_on == want)
         return;
+    if (tile_on) {
+        native_on = want;
+        vga_fill(TX_ATTR_TEXT);
+        fill_map();
+        return;
+    }
+    native_on = want;
     tile_on = 1;
     display_reload();
     take_keys();
     vga_scroll_lock(1);
     vga_fill(TX_ATTR_TEXT);
-    for (r = 0; r < TERM_GB_ROWS; r++) {
-        row_pal[r] = 0;
-        for (c = 0; c < TERM_GB_COLS; c++)
-            cells[r][c] = ' ';
-    }
+    fill_map();
 }
 
 int term_active(void)
@@ -111,6 +189,7 @@ void term_leave(void)
     if (!tile_on || canvas_active())
         return;
     tile_on = 0;
+    native_on = 0;
     give_keys();
     vga_scroll_lock(0);
     vga_clear();
@@ -150,17 +229,10 @@ static int term_need_ident(void)
 
 int term_clear(void)
 {
-    unsigned r;
-    unsigned c;
-
     if (term_need_ident() != 0)
         return -SYS_EPERM;
     enter_tile();
-    for (r = 0; r < TERM_GB_ROWS; r++) {
-        for (c = 0; c < TERM_GB_COLS; c++)
-            cells[r][c] = ' ';
-        row_pal[r] = 0;
-    }
+    fill_map();
     vga_fill(TX_ATTR_TEXT);
     return 0;
 }
@@ -169,10 +241,10 @@ int term_cell(uint32_t row, uint32_t col, uint32_t tile)
 {
     if (term_need_ident() != 0)
         return -SYS_EPERM;
-    if (row >= TERM_GB_ROWS || col >= TERM_GB_COLS)
+    if (!in_grid(row, col))
         return -SYS_EINVAL;
     enter_tile();
-    cells[row][col] = (uint8_t)tile;
+    tile_set((unsigned)row, (unsigned)col, (uint8_t)tile);
     paint_cell((unsigned)row, (unsigned)col);
     return 0;
 }
@@ -186,8 +258,8 @@ int term_refresh(void)
         return -SYS_EPERM;
     canvas_release(user_ident_pid()); /* gb_refresh selects the text map */
     enter_tile();
-    for (r = 0; r < TERM_GB_ROWS; r++) {
-        for (c = 0; c < TERM_GB_COLS; c++)
+    for (r = 0; r < term_rows(); r++) {
+        for (c = 0; c < term_cols(); c++)
             paint_cell(r, c);
     }
     return 0;
@@ -199,11 +271,11 @@ int term_rowcolor(uint32_t row, uint32_t palette)
 
     if (term_need_ident() != 0)
         return -SYS_EPERM;
-    if (row >= TERM_GB_ROWS)
+    if (!in_grid(row, 0))
         return -SYS_EINVAL;
     enter_tile();
-    row_pal[row] = (uint8_t)(palette & 7u);
-    for (c = 0; c < TERM_GB_COLS; c++)
+    pal_set((unsigned)row, (uint8_t)(palette & 7u));
+    for (c = 0; c < term_cols(); c++)
         paint_cell((unsigned)row, c);
     return 0;
 }

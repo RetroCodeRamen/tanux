@@ -1239,6 +1239,8 @@ int syscall_dispatch(uint32_t nr, uint32_t ebx, uint32_t ecx, uint32_t edx,
 
     case SYS_CONSOLE_SIZE:
         rc = console_size(ebx);
+        if (rc >= 0)
+            user_proc_set_native_term();
         break;
 
     case SYS_GFX_TILES:

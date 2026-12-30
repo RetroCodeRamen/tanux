@@ -328,18 +328,26 @@ readline prints Enter text: then You typed: and the
 typed line. Ctrl+D prints EOF.
 
 pg FILE... pages files. pg with no arguments reads
-stdin. Each page is 24 rows, then:
--- More -- (NN%) Space page, Enter line, b back, q quit
-Space next page. Enter next line. b back. q quit.
-b appears when the file is seekable.
-Long lines wrap at 80 columns.
+stdin. Text uses 24 rows; the last row is the status:
+--More-- while more follows, (END) on the last page,
+(END) more files when another FILE follows.
+Space or Right next page. Enter or Down next line.
+Up previous line. b or Left previous page.
+q or Backspace quit. The last page waits for a key.
+b goes back one page of 24 lines, not a step history.
+Long lines wrap at 80 columns. A tab is one space;
+other non-printable bytes show as dots.
 After a file that is not last, Space or Enter
 opens the next file. q skips later files.
-A missing file prints Unable to open.
-stdin and a pipe are held up to 4096 bytes. More prints
-Out of memory: use pg FILE for a long file.
+A missing file prints Unable to open. Status 2.
+stdin and a pipe may hold up to 4096 bytes. Byte 4097
+prints Out of memory, status 1: use pg FILE for a long
+file. Ctrl+D ends typed input.
 Ctrl+C sends SIGINT to pg (status 130).
 pg clears VGA text and scrollback.
+The old PC-only -- More -- (NN%) status is gone.
+Esc currently quits because keys still map as buttons;
+native PC controls are not qualified yet.
 
 6. Jobs and GBTop
 chello &
@@ -389,12 +397,15 @@ run NAME loads a packed ramdisk name.
 Kernel-shell lines hold at most 72 bytes.
 
 8. Reboot and shutdown
-reboot restarts. shutdown powers off, or prints
-It's now safe to turn off your computer.
+reboot restarts. Plain reboot needs no yes.
+reboot yes also works. shutdown powers off, or the
+kernel prints It's now safe to turn off your computer.
 ThinkPad APM power-off is unvalidated on hardware.
 QEMU test ports are not used on a normal boot.
 Ctrl+Alt+Del reboots.
 These commands take no Game Boy yes word.
+If saving fails, or outside G-Shell: Reboot denied or
+Shutdown denied, status 1.
 
 Your files are in RAM while TanuX runs. shutdown,
 reboot and Ctrl+Alt+Del write them to the TanuX
@@ -466,6 +477,8 @@ COMMAND & prints N started; the child can run
 10. Programs in /usr/bin
 gsh          gsh from the kernel shell
 pg           pg /MANUAL.TXT
+             --More-- / (END); last page waits for a key;
+             up to 4096 bytes from a pipe or stdin
 input        input
              prints set keyboard and map buttons
 screen       screen
@@ -474,6 +487,7 @@ store        store
              prints mode fast; live is not ready yet
 hwtest       hwtest
              tests this PC; see section 11
+             /home/hwt.d must be free
              hwtest canvas tests only the graphics
              hwtest mouse tests only the pointer
              hwtest gbui tests only the window
@@ -508,7 +522,9 @@ conprobe     conprobe
              diagnostic; cols 80, rows 25, kept 400,
              bad 400, text ....rrr..rr h|xy,
              keys, then key N per typed key;
-             Enter is key 13 and returns
+             Enter is key 13 and returns.
+             conprobe grid checks both text grids:
+             press Enter at six stops, then grid ok
 reboot       reboot
 shutdown     shutdown
 chello       chello
@@ -613,7 +629,15 @@ topworker    topworker &
 hwtest checks what this build supports. Each check
 prints PASS, FAIL or SKIP. End background jobs first,
 or it prints Stop other jobs first.
-It clears the screen, then checks by itself: pager,
+It works in a new folder /home/hwt.d and removes it.
+If that name is taken, or the folder cannot be made,
+it prints Cannot use folder and /home/hwt.d, keeps
+your files and exits 1. Remove or rename it, also when
+an interrupted run left it, and try again.
+It clears the screen, then checks by itself: pager
+(missing file, 4096-byte input limit with all input
+sent, waiting for a key, text grid bounds, bad power
+request),
 console size, memory and malloc, packed files, saving,
 restore, folders, programs, a full process table,
 timer, jobs, signals, pipes, open files, text programs, the
@@ -666,11 +690,10 @@ The summary fits one screen and ends with
 ALL TESTS PASSED, DONE; SOME SKIPPED or TESTS FAILED.
 FAIL lines name the step that failed.
 Read the full report with pg /home/hwtest.log.
-Then r reboots, o powers off, Enter returns to the
-shell. r and o save the report to the floppy; it must
+Then r runs reboot, o runs shutdown, Enter returns to
+the shell. r and o save the report to the floppy; it must
 be there at the next start.
 status shows 0, or 1 if a check failed.
-hwtest uses the folder /home/hwt.d and removes it.
 
 12. Limits
 Pre-1.0 experimental PC image.

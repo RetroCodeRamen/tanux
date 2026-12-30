@@ -19,6 +19,8 @@
 #    docs/contract/SHARED-LIMITS.md and x86/docs/PLATFORM-DIFFERENCES.md,
 #    "Shared limits". A larger header value without the kernel change
 #    fails here.
+# 5. gb_power constants equal the Game Boy's, GB_REBOOT_CONFIRM is 0
+#    (C-055d) and PG_STDIN_MAX is the documented 4096 (C-054b).
 # Writes nothing. Does not touch physical disks or the network.
 set -eu
 
@@ -224,6 +226,18 @@ for ok, rule in (
     if not ok:
         raise SystemExit("limits: " + rule)
 print("abi: SDK limits agree with the kernel and keep the C-056 rules")
+
+# C-054b, C-055d: the documented pg limit and the power constants.
+gbc = limits("../c_sdk/sdcc/gbunix.h")
+for name in ("GB_POWER_REBOOT", "GB_POWER_OFF", "GB_REVERSE"):
+    if sdk(name) != gbc(name):
+        raise SystemExit("%s is %d, the Game Boy has %d" % (name, sdk(name), gbc(name)))
+if sdk("GB_REBOOT_CONFIRM") != 0:
+    raise SystemExit("GB_REBOOT_CONFIRM must be 0: PC reboot needs no yes")
+if sdk("PG_STDIN_MAX") != 4096:
+    raise SystemExit("PG_STDIN_MAX is %d; the manual and pipes.sh say 4096"
+                     % sdk("PG_STDIN_MAX"))
+print("abi: power constants and the pg input limit are as documented")
 PY
 
 echo "abi-test passed"

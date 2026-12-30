@@ -128,8 +128,9 @@ may record P3a PASS.
   See [NS.md](NS.md)
 - P3i raises the packed-file cap from 16 to 32 and adds `gbtop`, `ls`,
   `pwd`, `sort`, `args`, `sdhello`, `termdemo`, and `formattest`
-- Power control packs PC-only `reboot` and `shutdown`
-- PC-only `pg` is packed from `x86/user/pg.c`
+- The Makefile builds `reboot` and `shutdown` from unchanged
+  `c_sdk/sdcc/` sources and packs them under those names
+- The Makefile builds `pg` from unchanged `c_sdk/sdcc/pg.c`
 - PC-only `sched` is packed from `x86/user/sched.c`. The packed-file
   cap is 48 names so that probe can ship
 - This jobs slice also packs unchanged `procdemo`, `proc_root`, and

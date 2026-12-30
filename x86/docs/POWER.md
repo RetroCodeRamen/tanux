@@ -140,7 +140,12 @@ return. A caller outside the G-Shell session tree receives `-EPERM`. A failed
 save returns `-ENOSPC`, `-EROFS` or `-EIO`.
 The SDK wrappers in `x86/sdk/include/tanux_power.h` return `-1` for
 that failure (C-004b). Shared `c_sdk/` sources do not include that
-header (C-023).
+header (C-023). Packed `/usr/bin/reboot` and `/usr/bin/shutdown`
+are the unchanged shared sources and call `gb_power`, which the PC
+shim implements over those wrappers. `GB_REBOOT_CONFIRM` is 0. The
+kernel never returns 0 from calls 50 and 51, so the shared fallbacks
+(`gb_init_switch`, which the PC refuses, and the two-line message) are
+not reached. `hwtest` runs these two programs for its last choice.
 
 Kernel-shell `run reboot` is denied after G-Shell has exited, because
 the G-Shell PID is cleared. Use the kernel-shell `reboot` command, or
@@ -159,6 +164,8 @@ test requires:
 - kernel-shell `reboot` runs the hooks and shows the splash
 - kernel-shell `shutdown` runs the hooks and QEMU exits
 - the safe-to-turn-off fallback when the methods-disabled flag is set
+- kernel-shell `run reboot` and `run shutdown` print `Reboot denied`
+  and `Shutdown denied` and exit 1
 - `exit`, kernel-shell `help`, then `gsh` returns the `/home> `
   prompt; `echo relaunched` must run, not only echo as typed; a second
   `exit` reprints the kernel-shell return hint

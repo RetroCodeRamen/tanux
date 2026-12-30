@@ -9,6 +9,9 @@
 #     tests/test_key_char.py for the same keys (C-022d);
 #   - gb_key_char to return 97, 90, 8 (Backspace) and 13 (Enter) for
 #     typed a, Z, Backspace, Enter, with no extra codes;
+#   - `conprobe grid` (C-101): refused gb_cell and gb_rowcolor calls keep
+#     the screen and a queued key; the 80x25 grid and then, in the reused
+#     process slot, the doubled 20x18 grid draw at the right VGA cells;
 #   - G-Shell cat of a 16-line file over 608 bytes (the old cat limit)
 #     to print the whole file, one closing newline and no `Output
 #     limit` (C-041), with the compiled x86/build/apps/gsh.c calling
@@ -25,6 +28,7 @@ IMG="$BUILD/gbunix.img"
 SERIAL="$BUILD/console-serial.log"
 QEMU_LOG="$BUILD/console-qemu.log"
 MONITOR="$BUILD/console.mon"
+VGA="$BUILD/console-vga.bin"
 MANUAL="$ROOT/rootfs/MANUAL.TXT"
 GSH_SRC="$BUILD/apps/gsh.c"
 QEMU=${QEMU:-qemu-system-i386}
@@ -49,7 +53,7 @@ if ! grep -F -q "gb_console_size" "$GSH_SRC"; then
     exit 1
 fi
 
-rm -f "$SERIAL" "$QEMU_LOG" "$MONITOR"
+rm -f "$SERIAL" "$QEMU_LOG" "$MONITOR" "$VGA"
 
 set +e
 timeout -k 2 150 "$QEMU" \
@@ -78,10 +82,10 @@ cleanup() {
 trap cleanup EXIT
 
 set +e
-python3 - "$MONITOR" "$SERIAL" "$MANUAL" <<'PY'
+python3 - "$MONITOR" "$SERIAL" "$MANUAL" "$VGA" <<'PY'
 import os, re, socket, sys, time
 
-monitor, serial, manual = sys.argv[1:4]
+monitor, serial, manual, vga = sys.argv[1:5]
 GSH_PROMPT = "/home> "
 # Only at the start of a line: MANUAL.TXT also names this prompt in a sentence.
 PROMPT_AT = re.compile("(?m)^" + re.escape(GSH_PROMPT))
@@ -200,6 +204,66 @@ def require_ok(cmd, timeout, needles=(), banned=()):
             raise SystemExit("%r unexpectedly contained %r" % (cmd, needle))
     return rest
 
+def wait_after(at, needle, timeout):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        found = serial_text().find(needle, at)
+        if found >= 0:
+            return found + len(needle)
+        time.sleep(0.05)
+    raise SystemExit("missing %r in %r" % (needle, serial_text()[at:]))
+
+def dump_vga():
+    """(characters, attributes) of each VGA row."""
+    if os.path.exists(vga):
+        os.unlink(vga)
+    sock.sendall(('pmemsave 0xb8000 4000 "%s"\n' % vga).encode("ascii"))
+    deadline = time.time() + 3.0
+    while not (os.path.exists(vga) and os.path.getsize(vga) == 4000):
+        if time.time() > deadline:
+            raise SystemExit("no VGA text dump")
+        time.sleep(0.05)
+    with open(vga, "rb") as fh:
+        raw = fh.read()
+    return [("".join(map(chr, raw[r * 160:r * 160 + 160:2])),
+             raw[r * 160 + 1:r * 160 + 160:2]) for r in range(25)]
+
+TEXT, REVERSED, NAVY = 0x07, 0x70, 0x10 # x86/kernel/palette.h
+
+def grid_screen(rows, cols, step):
+    """What one conprobe grid child draws; STEP VGA cells per grid cell."""
+    chars = [[" "] * 80 for _ in range(25)]
+    attrs = [bytearray([TEXT] * 80) for _ in range(25)]
+    for c in range(cols * step):
+        attrs[rows - 1][c] = NAVY
+    chars[0][0] = "A"
+    chars[0][step] = "B"
+    for c in range(step, 2 * step):
+        attrs[0][c] = REVERSED
+    chars[rows - 1][(cols - 1) * step] = "Z"
+    return [("".join(chars[r]), bytes(attrs[r])) for r in range(25)]
+
+def check_grid(at, name, rows, cols, step):
+    marker = "grid " + name
+    at = wait_after(at, marker + "\n", 8.0)
+    sendkey(sock, "ret")
+    at = wait_after(at, "kept\n", 8.0)
+    shown = [line.rstrip() for line, _ in dump_vga()]
+    if marker not in shown or shown[shown.index(marker) + 1:][:1] != ["kept"]:
+        raise SystemExit("%s: a refused call changed the screen: %r" % (name, shown))
+    sendkey(sock, "ret")
+    want = grid_screen(rows, cols, step)
+    deadline = time.time() + 8.0
+    while True:
+        got = dump_vga()
+        if got == want:
+            break
+        if time.time() > deadline:
+            raise SystemExit("%s grid is %r" % (name, got))
+        time.sleep(0.05)
+    sendkey(sock, "ret")
+    return at
+
 if not wait_for("TanuX splash: waiting for key", 8.0):
     raise SystemExit("splash did not wait for a key")
 sock = connect_monitor(4.0)
@@ -240,6 +304,20 @@ try:
     if rest != "0\n":
         raise SystemExit("conprobe status %r != '0\\n'" % rest)
 
+    # Both cell grids. The plain conprobe above chose 80x25 in the slot
+    # that this parent reuses; the small child reuses the wide one's.
+    at = len(serial_text())
+    run_line(sock, "conprobe grid")
+    at = check_grid(at, "wide", 25, 80, 1)
+    check_grid(at, "small", 18, 20, 2)
+    rest = wait_prompt_after("conprobe grid", 8.0)
+    want = "grid wide\nkept\ngrid small\nkept\ngrid ok\n"
+    if rest != want:
+        raise SystemExit("conprobe grid output %r != %r" % (rest, want))
+    rest = require_ok("status", 4.0)
+    if rest != "0\n":
+        raise SystemExit("conprobe grid status %r != '0\\n'" % rest)
+
     # G-Shell cat of a file over 608 bytes (C-041).
     require_ok("head -16 /MANUAL.TXT > /home/big", 8.0,
                banned=("sh: command failed", "Cannot launch"))
@@ -264,7 +342,7 @@ try:
         raise SystemExit("version did not report the PC milestone line")
 finally:
     sock.close()
-print("PASS: gb_console_size, gb_key_char, and G-Shell cat over 608 bytes")
+print("PASS: gb_console_size, gb_key_char, cell grids, and G-Shell cat over 608 bytes")
 PY
 inject_status=$?
 set -e

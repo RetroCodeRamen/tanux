@@ -6,14 +6,18 @@
 #include <stdint.h>
 
 /*
- * P3i Game Boy canvas-mode 20x18 terminal mapped onto the 80x25 VGA
- * text console. GBC cell (row, col) occupies VGA row `row` and
- * columns `col*2` and `col*2+1`. Those 20x18 sizes come from
- * display.h canvas-mode constants (C-039). See x86/docs/SDK-X86.md.
+ * Two terminal grids on the 80x25 VGA text console (C-101).
+ * A process that has not called gb_console_size keeps the Game Boy
+ * canvas-mode 20x18 map: cell (row, col) occupies VGA row `row` and
+ * columns `col*2` and `col*2+1`. After that process calls
+ * gb_console_size, gb_cell uses the live 80x25 console, one cell per
+ * VGA cell, including GB_REVERSE. See x86/docs/SDK-X86.md.
  */
 
 #define TERM_GB_ROWS DISP_CANVAS_ROWS
 #define TERM_GB_COLS DISP_CANVAS_COLS
+#define TERM_NATIVE_ROWS DISP_NATIVE_ROWS
+#define TERM_NATIVE_COLS DISP_NATIVE_COLS
 
 int term_clear(void);
 int term_cell(uint32_t row, uint32_t col, uint32_t tile);

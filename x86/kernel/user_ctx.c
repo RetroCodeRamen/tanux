@@ -128,6 +128,7 @@ struct user_proc_slot {
     uint8_t mail_full;
     uint8_t mail_byte;
     uint8_t sigstate; /* M4a: pending bits 0-1, catch bits 4-5 */
+    uint8_t native_term; /* C-101: 1 after gb_console_size */
 };
 
 _Static_assert(sizeof(((struct user_proc_slot *)0)->cwd) == USER_CWD_BYTES,
@@ -556,6 +557,22 @@ const char *user_cwd(void)
     return slots[cur_slot].cwd;
 }
 
+int user_proc_native_term(void)
+{
+    if (cur_slot < 0 || (unsigned)cur_slot >= USER_PROC_SLOTS)
+        return 0;
+    return slots[cur_slot].native_term != 0;
+}
+
+void user_proc_set_native_term(void)
+{
+    if (cur_slot < 0 || (unsigned)cur_slot >= USER_PROC_SLOTS)
+        return;
+    if (!slots[cur_slot].ident.held)
+        return;
+    slots[cur_slot].native_term = 1;
+}
+
 int user_cwd_set(const char *path)
 {
     unsigned n = 0;
@@ -827,6 +844,7 @@ static int ident_stamp_create(uint32_t pid, uint32_t parent)
     slots[idx].started = 0;
     slots[idx].staged = 0;
     slots[idx].sigstate = 0;
+    slots[idx].native_term = 0;
     proc_save_working(idx);
     return USER_CTX_OK;
 }

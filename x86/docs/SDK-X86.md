@@ -222,7 +222,8 @@ SDK mappings that mirror GBC C semantics:
 | `gb_getchar` | line-buffered `read(0)` | byte or `-1` |
 | `gb_getchar_nb` | `term_getchar` with block 0 | byte or `-1` |
 | `gb_getchar_raw` | `term_getchar` with block 1 | blocking raw byte or `-1` |
-| `gb_console_size(what)` | `console_size` (56) | `GB_CONSOLE_COLS` 80, `GB_CONSOLE_ROWS` 25, `GB_CONSOLE_KEPT` 400; an unknown field gives the `GB_CONSOLE_KEPT` value, as on the Game Boy |
+| `gb_console_size(what)` | `console_size` (56) | `GB_CONSOLE_COLS` 80, `GB_CONSOLE_ROWS` 25, `GB_CONSOLE_KEPT` 400; an unknown field gives the `GB_CONSOLE_KEPT` value, as on the Game Boy. A successful call selects the native 80×25 `gb_cell` map (C-101) |
+| `gb_power(what)` | `sys_reboot` (50) or `sys_poweroff` (51) | `GB_POWER_REBOOT` 1, `GB_POWER_OFF` 2; success does not return; failure -1. Unknown `what` is -1. `GB_REBOOT_CONFIRM` is 0 |
 | `gb_key_char` | `term_getchar` with block 0 | typed character, `GB_KEY_ENTER` 13, `GB_KEY_BACKSPACE` 8, or `GB_KEY_NONE` -1; never waits |
 | `gb_raw_resolve` | `resolve` | directory/file ID or `-1` |
 | `dir_next` | `dir_next` | ID, `-1`, or `-2` |
@@ -249,14 +250,25 @@ held with Up/Down is Select+Up/Down history. Esc or Backspace held
 with Up/Down is B+Up/Down and scrolls output. Shift+PageUp/PageDown
 scroll half a VGA screen; Shift+Up/Down scroll one line. Those
 Shift keys set no button bit. No new SDK call was added for this
-mapping. The 20×18 GBC cell area
+mapping. Two cell maps share the 80×25 VGA text console (C-101).
+Until a process calls `gb_console_size`, the 20×18 GBC cell area
 occupies VGA rows 0–17, with each GBC cell spanning two VGA columns.
-Entering or leaving that tile map clears VGA scrollback state and
-hides the hardware cursor while the tile map is on. While the tile
-map is off, `term_key`, `term_poll`, and `term_getchar` apply
-Shift-scroll on the VGA console. At a text prompt, Backspace deletes
-on release or the first auto-repeat. No new SDK call was added for
-scrollback.
+After that process calls `gb_console_size`, `gb_cell` uses the live
+80×25 console, one cell per VGA cell. Both maps honour `GB_REVERSE`.
+The choice is per process and ends with it. A `gb_cell` or
+`gb_rowcolor` call outside the caller's map returns -1 and leaves the
+screen and queued keys as they were. Shared `pg` calls
+`gb_console_size` before it draws. Shared `shutdown` calls `gb_clear`
+first and `gb_console_size` after it, but on the PC `gb_power` does not
+return 0, so that code is not reached. `gbtop`, `edit` and
+`termdemo` do not call it (the PC `curses.h` keeps 20×18), so they
+keep the doubled 20×18 map. `gsh` and `ls`
+call `gb_console_size` but do not draw `gb_cell`. Entering or leaving
+the tile map clears VGA scrollback state and hides the hardware
+cursor while the tile map is on. While the tile map is off,
+`term_key`, `term_poll`, and `term_getchar` apply Shift-scroll on
+the VGA console. At a text prompt, Backspace deletes on release or
+the first auto-repeat. No new SDK call was added for scrollback.
 
 Shared console calls from the Game Boy chain (C-041, C-042) are in
 the `gbunix.h` shim with the Game Boy prototypes and values:
@@ -277,7 +289,11 @@ and then `gb_key_char()`: when a character comes back it ignores the
 buttons of that press. Shared `edit` works this way. Packed PC-only `/usr/bin/conprobe` prints the three
 sizes, `bad 400` for an unknown field and a fixed `gbui_text_type`
 run, then `key N` for each typed key until Enter
-(`make -C x86 console-test`).
+(`make -C x86 console-test`). `conprobe grid` starts two children of
+itself: one on the 80×25 map, then one on the 20×18 map in the same
+process slot. Each checks that refused calls keep the screen and a
+queued Enter, then draws and waits for a key. It ends with `grid ok`
+(exit 0) or `grid failed` (exit 1).
 
 `int gbui_text_type(int ch)` (C-022d) is in the PC `gbui.h` shim with
 the Game Boy prototype. It applies one `gb_key_char` result to
@@ -398,7 +414,7 @@ A text buffer is the limit plus 1.
 | `GB_TEXT_LINE_MAX` | `gbunix.h` | 128 | 128 | Line in `grep`, `uniq`, `sort` |
 | `SORT_BYTES_MAX`, `SORT_LINES_MAX` | `gbunix.h` | 1536, 96 | the same | Text `sort` holds |
 | `LS_MAX` | `gbunix.h` | 128 | 128 | Names `ls` puts in columns |
-| `PG_STDIN_MAX` | `gbunix.h` | 4096 | 2048 | Piped or typed text `pg` holds |
+| `PG_STDIN_MAX` | `gbunix.h` | 4096 | 2048 | Piped or typed bytes `pg` holds; 4096 fit, byte 4097 gives `Out of memory` and exit 1. `-DPG_STDIN_MAX=n` overrides it |
 | `GB_COPY_MAX` | `gbunix.h` | 65520 | 65520, still a number in `filecopy.c` | Largest file `filecopy` copies |
 | `GB_REPLACE_MAX` | `unistd.h` | 224 | 224 | One `gb_replace_if` |
 | `GBUI_PREVIEW_MAX` | `gbui.h` | 160 | 160 | Files preview; `GBUI_STR` makes it label text |
@@ -410,11 +426,13 @@ the kernel's limits; change both together. Planned values:
 [PLATFORM-DIFFERENCES.md](PLATFORM-DIFFERENCES.md), "Shared limits".
 
 PC-only power wrappers live in `tanux_power.h`: `tanux_reboot` and
-`tanux_poweroff`. Packed `/usr/bin/reboot` and `/usr/bin/shutdown`
-call those wrappers. A denied call returns `-1` at the C boundary
+`tanux_poweroff`. A denied call returns `-1` at the C boundary
 (C-004b); the kernel still reports `-EPERM`. Shared `c_sdk/` sources
-do not include that header. See [POWER.md](POWER.md) and
-[ABI-X86.md](ABI-X86.md).
+do not include that header. The `gbunix.h` shim adds
+`gb_power(what)` with `GB_POWER_REBOOT` 1 and `GB_POWER_OFF` 2 over
+those wrappers. Success does not return. Unknown `what` returns -1.
+`GB_REBOOT_CONFIRM` is 0, so packed shared `reboot` needs no `yes`.
+See [POWER.md](POWER.md) and [ABI-X86.md](ABI-X86.md).
 
 PC-only display wrappers live in `tanux_display.h`:
 `tanux_display_info`. Packed `/usr/bin/screen` prints the native
@@ -443,13 +461,13 @@ header.
 | `filecopy` | `c_sdk/sdcc/filecopy.c` | Uses GBUI dialogs and `gb_raw_create` |
 | `sh` | `c_sdk/sdcc/sh.c` | Script runner; redirects and `A \| B` work |
 | `ovfill` | `x86/user/ovfill.c` | PC helper for the 128-entry bound, the 1 MiB data bound, copy-up launch, and raw seek/truncate/`replace_if` checks; `ovfill disk` leaves a file too big for the floppy |
-| `reboot` | `x86/user/reboot.c` | PC-only; packed so G-Shell finds `reboot` on PATH |
-| `shutdown` | `x86/user/shutdown.c` | PC-only; packed so G-Shell finds `shutdown` on PATH |
-| `pg` | `x86/user/pg.c` | PC-only pager; `pg FILE...` or stdin; Space/Enter/`b`/`q` |
+| `reboot` | `c_sdk/sdcc/reboot.c` | Shared; `GB_REBOOT_CONFIRM` 0; `gb_power`; packed so G-Shell finds `reboot` on PATH |
+| `shutdown` | `c_sdk/sdcc/shutdown.c` | Shared; `gb_power(GB_POWER_OFF)`; packed so G-Shell finds `shutdown` on PATH |
+| `pg` | `c_sdk/sdcc/pg.c` | Shared pager; `pg FILE...` or stdin; `--More--` / `(END)`; Space/Enter/`b`/`q`; `PG_STDIN_MAX` 4096 |
 | `screen` | `x86/user/screen.c` | PC-only display report; native 80×25, canvas-mode sizes, and `/etc/screen.conf` scale |
 | `input` | `x86/user/input.c` | PC-only input report; keyboard set from `/etc/input.conf`, and the temporary button map |
 | `store` | `x86/user/store.c` | PC-only store report; floppy mode from `/etc/store.conf` |
-| `hwtest` | `x86/user/hwtest.c` | PC self-test (C-100); uses existing calls only. A step that adds a user-visible feature adds a check function there and a `run_auto()` line in `main` (`make -C x86 hwtest-test`) |
+| `hwtest` | `x86/user/hwtest.c` | PC self-test (C-100b); uses existing calls only. A step that adds a user-visible feature adds a check function there and a `run_auto()` line in `main` (`make -C x86 hwtest-test`). A new work file name also goes into `cleanup()`. `make -C x86 hwtest-dir-test` checks that a taken `/home/hwt.d` is refused |
 | `grep` | `c_sdk/ports/grep.c` | Literal search; stdin if no FILE |
 | `head` | `c_sdk/ports/head.c` | First N lines; needs `atoi` |
 | `tail` | `c_sdk/ports/tail.c` | Last N lines; FILE required; uses `seek` |
@@ -534,12 +552,15 @@ G-Shell prompt, and Ctrl+D closing G-Shell.
 `make -C x86 test` also includes `x86/tests/pager.sh`, which pages
 packed `/MANUAL.TXT` with Space, Enter, `b` and `q`, checks wrap at
 column 80 on the test-only fixture `/usr/bin/pgwrap.txt`
-(`x86/tests/fixtures/pgwrap.txt`), pages two packed files, returns on
-a short file and on `Unable to open`, and pages typed keyboard stdin.
-It asserts the visible page from a VGA text dump.
+(`x86/tests/fixtures/pgwrap.txt`), pages two packed files, waits at
+`(END)` on a short file, prints `Unable to open` for a missing file,
+and pages typed keyboard stdin. After Space then Enter, `b` shows
+the whole first page moved up one line. It compares every row of
+those pages, from a VGA text dump, with the file.
 `make -C x86 test` also includes `x86/tests/pipes.sh`: `sdstream`, whole
 long files through `cat` and through a pipe, `ls | sort`, `ls | pg`,
-`cat FILE | pg`, end of input, a reader that ends early, a second pipe
+`cat FILE | pg`, 4096 bytes of `pg` input accepted and 4097 refused,
+end of input, a reader that ends early, a second pipe
 refused, and two `topworker` jobs in `gbtop`.
 `make -C x86 test` also includes `x86/tests/manual.sh`, which runs
 `pg /MANUAL.TXT`, requires the first VGA page to start with
@@ -673,7 +694,9 @@ recall. The screen shows each command once (C-011b).
 - FILE stdio is the SDCC stream subset, not a hosted libc
 - Argument text reconstructed for `shell_args` is capped at 37 bytes
 - Public text stdin remains the kernel line-buffered keyboard path
-- Tile apps use the 20×18 Game Boy canvas-mode map on VGA; the live
+- Tile apps that never call `gb_console_size` use the 20×18 Game Boy
+  canvas-mode map on VGA. A process that calls `gb_console_size`
+  then draws `gb_cell` on the live 80×25 console (C-101). The live
   console stays native 80×25. QEMU is not ThinkPad validation
 - SM83 GBX binaries still do not run natively
 - QEMU is not ThinkPad validation

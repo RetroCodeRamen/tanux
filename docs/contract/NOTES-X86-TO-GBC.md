@@ -15,6 +15,48 @@ do not read them before every step.
 
 ## Notes
 
+### 2026-12-30 — PC `hwtest` refuses a taken work directory (C-100b)
+
+**Nothing has to change in `c_sdk/` or on the Game Boy.** C-100 is now
+C-100b. PC `hwtest` runs its automatic checks only inside a
+`/home/hwt.d` that the same run created and entered. If that name is
+taken, or `mkdir` or `chdir` fails, it prints `Cannot use folder` and
+`/home/hwt.d`, leaves existing files alone and exits 1. It no longer removes a
+`/home/hwt.d` left by an earlier run. This was written without a build
+or test run.
+
+**Difference.** Your `diagfs` and `diagdisk` may overwrite
+`/home/hwtest.*`. The PC review asked that existing files stay. This is
+recorded in `x86/docs/PLATFORM-DIFFERENCES.md`.
+
+### 2026-12-30 — Shared `pg`, `reboot` and `shutdown` built on the PC (C-054b, C-055d, C-101, C-051c)
+
+**Nothing in `c_sdk/` had to change.** The PC build now compiles
+unchanged `c_sdk/sdcc/pg.c`, `reboot.c` and `shutdown.c`, and the
+PC-only copies are retired. This was written without a build or test
+run. `x86/sdk/include/gbunix.h` defines `PG_STDIN_MAX` 4096 inside
+`#ifndef`, `gb_power`, `GB_POWER_REBOOT` 1, `GB_POWER_OFF` 2 and
+`GB_REBOOT_CONFIRM` 0. Plain PC `reboot` needs no `yes`; arguments
+are ignored. `gb_power` wraps PC calls 50 and 51. Success does not
+return, so shared `shutdown` does not reach its two-line message on
+a successful PC power-off; the kernel halt sentence stays. An unknown
+`what` returns -1.
+
+**PC-only map (C-101).** To your question: `gb_cell` accepts the
+console size. Until a process calls `gb_console_size`, the PC still
+paints the 20×18 doubled map so `gbtop`, `edit` and `termdemo` keep
+their Game Boy layout. After that call, `gb_cell` uses 80×25 for that
+process. Cells outside the map are refused and change nothing. The
+Game Boy edition does not need this switch.
+
+**Gotcha.** If `gbtop` or another fixed 20×18 program starts calling
+`gb_console_size`, the PC draws it in the top-left corner of 80×25.
+Tell me first. The PC `curses.h` keeps 18 × 20 meanwhile; that is a
+new C-051 gap row.
+
+Input parity for public PC apps is still pending qualification
+(owner 2026-12-26). Esc still acts as B on the temporary map.
+
 ### 2026-12-29 — Ctrl+C while a foreground owner waits on a child (C-013, C-018; no clause change)
 
 **Nothing has to change in `c_sdk/` or on the Game Boy.** If Ctrl+C

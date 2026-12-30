@@ -47,6 +47,9 @@ the same step.
 | `sdstream` | `c_sdk/sdcc/streamtest.c` |
 | `streamdemo` | `c_sdk/examples/streamdemo.c` |
 | `topworker` | `c_sdk/sdcc/gbtop_worker.c` |
+| `pg` | `c_sdk/sdcc/pg.c` |
+| `reboot` | `c_sdk/sdcc/reboot.c` |
+| `shutdown` | `c_sdk/sdcc/shutdown.c` |
 
 `sdwc`, `sdcmp` and `sduniq` are the Game Boy SDCC twins of `wc`,
 `cmp` and `uniq`. Unchanged `wc.c` still prints `wc FILE` when the
@@ -97,16 +100,19 @@ unpacked until a later slice.
 
 | Name | Source | Why it waits |
 |---|---|---|
-| `capture` | `c_sdk/ports/capture.c` | Factory Game Boy `capture` is a host-C build. `c_sdk/include/fcntl.h` defines `O_CREAT` as 1, and `c_sdk/runtime.c` `open` treats flag 1 as create. Unchanged `capture.c` calls `open(FILE, O_CREAT)`. PC shims follow SDCC `c_sdk/sdcc/fcntl.h`, where `O_CREAT` is 4, and reject a create open that is not writable. Portable source change needed: `fd=open(argv[1],O_WRONLY\|O_CREAT);`. This slice does not edit `c_sdk/` |
-| `cfile` | `c_sdk/examples/cfile.c` | Unchanged source calls `open("/home/cfile.bin",O_CREAT)`, then `truncate`, `write`, `seek` and `read`. Factory Game Boy `cfile` is a host-C build, so `O_CREAT` is 1. The source compiles against PC shims, but that open is not writable under SDCC `O_CREAT` 4. After the write it reads the file back, so the portable change is `fd=open("/home/cfile.bin",O_RDWR\|O_CREAT);`. Host-C `c_sdk/include/fcntl.h` has no `O_RDWR`, and `c_sdk/runtime.c` `open` accepts only flags 0 or 1, so the Game Boy builder must keep the factory host-C build working. PC `seek`, `truncate` and (since 2026-12-24) `malloc` exist, so only the open flag is missing. `abi-test` compiles and links the unchanged source. This slice does not edit `c_sdk/` |
-| `cblock` | `c_sdk/examples/cblock.c` | Unchanged source calls `open("/home/cblock",O_CREAT)`, then writes, seeks and reads the file back. Same host-C versus SDCC flag mismatch as `cfile`. Portable change needed: `f=open("/home/cblock",O_RDWR\|O_CREAT);`, with the same host-C header constraint. It also needs an unsigned `char` (it compares `b[i]` with `i&255`); the PC Makefile compiles `cblock.o` with `-funsigned-char`, so no source change is needed for that. `abi-test` compiles and links the unchanged source. This slice does not edit `c_sdk/` |
+| `capture` | `c_sdk/ports/capture.c` | The source now calls `open(FILE, O_WRONLY\|O_CREAT)`. This slice does not pack it; packing is the next P4g slice. Packed presence would still not be proof: a focused test must open the capture file |
+| `cfile` | `c_sdk/examples/cfile.c` | Source now opens `O_RDWR\|O_CREAT`. This slice does not pack it. `cblock.o` still needs `-funsigned-char`. Move from `CSDK_WAIT` to `CSDK_CLI` in a later slice, with a focused run-time test |
+| `cblock` | `c_sdk/examples/cblock.c` | Source now opens `O_RDWR\|O_CREAT`. Same packing wait as `cfile`. `-funsigned-char` stays on `cblock.o` |
 | `install` | `c_sdk/sdcc/install.c` | Needs GBC `gb_publish` |
 | `recovery` | `c_sdk/sdcc/recovery.c` | Native recovery; later system slice |
 
-Checked again on 2026-12-24: `cfile.c`, `cblock.c`, `capture.c`, host-C
-`fcntl.h` and `runtime.c` are unchanged, so the three programs still
-wait. Once the sources change, move `cfile` and `cblock` from
-`CSDK_WAIT` to `CSDK_CLI` in `x86/Makefile`.
+Checked again on 2026-12-29: `capture.c` uses `O_WRONLY|O_CREAT`.
+`cfile.c` and `cblock.c` use `O_RDWR|O_CREAT`. Packing those three
+is a later slice; move `cfile` and `cblock` from `CSDK_WAIT` to
+`CSDK_CLI` then, with run-time tests. The Makefile builds `pg`,
+`reboot` and `shutdown` from the shared sources under the names of
+the retired PC-only copies. That build was not run in this slice, so
+the packed count, byte count and ID overlap are unmeasured.
 
 ## Graphical programs
 

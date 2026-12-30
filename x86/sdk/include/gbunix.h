@@ -53,8 +53,11 @@ int gb_startup_arg(unsigned int which, char *buf);
 /* Most names ls puts in columns. ls.c still has its own identical
  * definition, so another value here does not compile yet. */
 #define LS_MAX 128
-/* Most piped or typed bytes pg holds. The Game Boy has 2048. */
+/* Most piped or typed bytes pg holds; the next byte is "Out of memory".
+ * The Game Boy has 2048. -DPG_STDIN_MAX=n also sets it (C-054b). */
+#ifndef PG_STDIN_MAX
 #define PG_STDIN_MAX 4096
+#endif
 /* Most bytes filecopy copies (owner session, 2026-12-25). */
 #define GB_COPY_MAX 65520u
 
@@ -67,7 +70,8 @@ int gb_console_session(unsigned int enable);
 /* Live console geometry (Game Boy contract C-041, G-Shell whole-file
  * cat). Same prototype and field numbers as the Game Boy gbunix.h.
  * PC: 80 columns, 25 rows, 400 kept lines; an unknown field returns the
- * kept lines, as on the Game Boy. */
+ * kept lines, as on the Game Boy. The first call moves this process
+ * from the 20x18 gb_cell grid to the 80x25 one (C-101). */
 unsigned int gb_console_size(unsigned int what);
 #define GB_CONSOLE_COLS 0
 #define GB_CONSOLE_ROWS 1
@@ -89,5 +93,15 @@ int gb_init_switch(unsigned int mode, const char *path);
 #define INIT_RECOVER 3
 #define INIT_REQUESTED_RECOVERY 9
 #define INIT_RESTART_LIMIT 10
+
+/* C-055d machine power. Success does not return. 0 means storage is
+ * written but the machine cannot reset or power off; -1 means the
+ * save failed or the caller is not allowed. PC: over sys_reboot (50)
+ * and sys_poweroff (51). */
+int gb_power(unsigned int what);
+#define GB_POWER_REBOOT 1
+#define GB_POWER_OFF 2
+/* C-055d: PC plain reboot needs no yes. The Game Boy header has 1. */
+#define GB_REBOOT_CONFIRM 0
 
 #endif

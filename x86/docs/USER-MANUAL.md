@@ -419,19 +419,32 @@ Ctrl+D at that prompt prints `EOF`.
 
 `pg FILE...` pages one or more text files. `pg` with no arguments
 reads stdin. `pg /MANUAL.TXT` opens the packed manual from any
-directory. Each screen shows 24 rows, then
-`-- More -- (NN%) Space page, Enter line, b back, q quit`.
-`b` appears when the file is seekable. Long lines wrap at 80
-columns. Space shows the next page, Enter advances one line, and
-`b` restores the previous step. After the last screen of a file
-that is not last, Space or Enter opens the next file. `q` or Ctrl+D
-returns to G-Shell and skips later files. End of the last file, or
-of stdin, also returns. A missing file prints `Unable to open` and
-leaves status 2. Stdin is held up to 4096 bytes; longer input
-prints `Out of memory`. `b` remembers 32 steps. Ctrl+C sends SIGINT
-to `pg` while it waits for a key, so `pg` ends with status 130. `pg` clears the VGA text screen,
-including scrollback. `ls /usr/bin | pg` pages a listing. For a file over
-4096 bytes use `pg FILE`, not `cat FILE | pg`.
+directory. The pager uses the whole 80×25 screen: 24 lines of text
+and a status line at the bottom. That line reads `--More--` while
+more text follows, `(END)` on the last page, and `(END) more files`
+when another FILE follows. Long lines wrap at 80 columns. A tab
+shows as one space; other non-printable bytes show as dots. Keys:
+Space or Right next page, Enter or Down next line, Up previous line,
+`b` or Left previous page, `q` or Backspace quit. `B` and `Q` work
+too. On the last page Space, Right or Enter opens the next FILE
+or quits. `b` goes back one page of 24 lines, not through a history
+of steps. After Space then Enter, `b` shows line 2 of the file at
+the top. The last page waits for a key, also for a short file. A
+missing file prints `Unable to open`; later files are still shown,
+and the status is 2. Stdin from a pipe, a redirect, or typing may be
+up to 4096 bytes. Exactly 4096 bytes are shown; a 4097th byte prints
+`Out of memory` and exits 1. End typed input with Ctrl+D. Ctrl+C
+sends SIGINT to `pg` while it
+waits for a key, so `pg` ends with status 130. `pg` clears the VGA
+text screen, including scrollback. `ls /usr/bin | pg` pages a
+listing. For a file over 4096 bytes use `pg FILE`, not
+`cat FILE | pg`. This is the same pager as on the Game Boy. The old
+`-- More -- (NN%)` status and the automatic return at the last page
+are gone.
+
+Input on the PC still maps keys onto Game Boy buttons while the
+owner input plan is pending. Esc currently quits `pg` because it is
+still mapped as B. Native PC controls are not qualified yet.
 
 The on-disk manual is 80-column plain text with no tables. The
 pager's long-line wrap check uses a separate test-only file,
@@ -493,14 +506,17 @@ shell and its `run` programs start at `/` (G-Shell starts at
 
 ## 8. Reboot and shutdown
 
-`reboot` restarts the machine. `shutdown` powers off, or prints
-`It's now safe to turn off your computer.` and halts if no
-power-off method works. On a ThinkPad the expected path is APM,
-then that message; that path is unvalidated on hardware. QEMU
-test ports are not used on a normal boot. Both commands run as
-programs in `/usr/bin`. The kernel shell also accepts `reboot`
-and `shutdown`. Ctrl+Alt+Del reboots. None of these commands asks
-for a Game Boy `yes` confirmation word.
+`reboot` restarts the machine. Plain `reboot` is enough; arguments
+are ignored, so `reboot yes` also works. `shutdown` powers off. When
+no power-off method works, the kernel prints
+`It's now safe to turn off your computer.` and stops. On a ThinkPad the expected path is APM, then that
+message; that path is unvalidated on hardware. QEMU test ports are
+not used on a normal boot. Both commands run as programs in
+`/usr/bin`, built from the shared sources. The kernel shell also
+accepts `reboot` and `shutdown`. Ctrl+Alt+Del reboots. None of
+these commands asks for a Game Boy `yes` confirmation word. If the
+files cannot be saved, or the program was started outside G-Shell,
+it prints `Reboot denied` or `Shutdown denied` and exits 1.
 
 ### Saving your files
 
@@ -589,11 +605,11 @@ One example each. Diagnostic names are marked.
 | Name | Example | What happens |
 |---|---|---|
 | `gsh` | `gsh` from the kernel shell | Starts G-Shell |
-| `pg` | `pg /MANUAL.TXT` | Pages the manual; `q` returns |
+| `pg` | `pg /MANUAL.TXT` | Pages the manual; `--More--` / `(END)`; last page waits for a key. Up to 4096 bytes from a pipe or stdin |
 | `input` | `input` | Prints `set keyboard` and `map buttons` |
 | `screen` | `screen` | Prints `text 80x25`, `canvas 160x144`, `cells 20x18`, and `scale` 2 or 3 |
 | `store` | `store` | Prints `mode fast`; with `mode=live` in `/etc/store.conf` first `mode live is not available yet` |
-| `hwtest` | `hwtest` | Tests this PC and writes `/home/hwtest.log`; see section 10 |
+| `hwtest` | `hwtest` | Tests this PC and writes `/home/hwtest.log`. `/home/hwt.d` must be free; see section 10 |
 | `hwtest` | `hwtest canvas` | Tests only the graphics picture; press Enter if it is good, `n` if not |
 | `hwtest` | `hwtest mouse` | Tests only the pointer, first with the arrow keys, then with the mouse |
 | `hwtest` | `hwtest gbui` | Tests only the window, menu and dialog |
@@ -609,8 +625,8 @@ One example each. Diagnostic names are marked.
 | `notes` | `notes [FILE]` | Graphical text editor, 200 characters; default `/home/notes.txt`. Exit 0 closed with nothing unsaved, 2 refused, 3 closed discarding changes |
 | `notesmenu` | started by `notes` | Its File menu and `Discard changes?` dialog; not for direct use |
 | `guidemo` | `guidemo` | Example of the standard GBUI window, menu, dialog and prompt; Close or Esc returns |
-| `conprobe` | `conprobe` | Diagnostic. Prints `cols 80`, `rows 25`, `kept 400`, `bad 400` (an unknown size field), `text ....rrr..rr h\|xy` (a fixed text-entry check), then `keys`; then prints `key N` for each typed key (Enter is `key 13`, Backspace `key 8`) and returns after Enter |
-| `reboot` | `reboot` | Saves changed files to the floppy and restarts. `Reboot denied` if saving fails |
+| `conprobe` | `conprobe` | Diagnostic. Prints `cols 80`, `rows 25`, `kept 400`, `bad 400` (an unknown size field), `text ....rrr..rr h\|xy` (a fixed text-entry check), then `keys`; then prints `key N` for each typed key (Enter is `key 13`, Backspace `key 8`) and returns after Enter. `conprobe grid` checks both text grids: press Enter at each of its six stops; it ends with `grid ok` |
+| `reboot` | `reboot` | Saves changed files to the floppy and restarts. No `yes` word. `Reboot denied` if saving fails |
 | `shutdown` | `shutdown` | Saves changed files to the floppy, then powers off or shows the safe halt. `Shutdown denied` if saving fails |
 | `chello` | `chello` | Prints `Hello from C!` |
 | `echo` | `echo hello` | G-Shell `echo` is a built-in. `/usr/bin/echo hello` runs the packed program and prints `hello` |
@@ -678,7 +694,18 @@ you. Each check prints `PASS`, `FAIL` or `SKIP`. End background jobs
 first (`jobs`, then `kill PID`); otherwise it prints
 `Stop other jobs first` and exits 1.
 
-It clears the screen, then runs these checks by itself: `Pager pg`,
+`hwtest` creates the work directory `/home/hwt.d` and removes it before
+the key checks. If a file or directory of that name already exists, or
+the directory cannot be created and entered, it prints
+`Cannot use folder` and `/home/hwt.d`, leaves your files alone and exits 1.
+Remove or rename what is there, then run `hwtest` again. A run that was
+stopped early, for example with Ctrl+C, can leave that directory behind.
+
+It clears the screen, then runs these checks by itself: `Pager pg`
+(a missing file gives `Unable to open`; 4096 bytes from a pipe are
+accepted, and `cat` must send all of them without an error; 4097 give
+`Out of memory`; `pg` waits for a key; both
+text grids refuse cells outside them; a bad power request is refused),
 `Console size`, `Memory` (including `malloc`, the memory call for
 programs), `Ramdisk` (reads every packed program twice), `Files`,
 `Restore`, `Directories`, `Child CWD`, `Spawn and wait`,
@@ -746,12 +773,11 @@ The summary fits one screen and ends with `ALL TESTS PASSED`,
 the step that failed; include that number when you report it. Read the
 full report with `pg /home/hwtest.log`.
 
-Last, `r` reboots, `o` powers off and Enter returns to the shell.
+Last, `r` runs `reboot`, `o` runs `shutdown` and Enter returns to the shell.
 Reboot and power off are not counted as checks: watch what the machine
 does. Both save the report to the floppy: `/home/hwtest.log` must be there
 at the next start.
-`status` then prints `0`, or `1` if a check failed. `hwtest` works in
-`/home/hwt.d` and removes that directory.
+`status` then prints `0`, or `1` if a check failed.
 
 ## 11. Limits
 

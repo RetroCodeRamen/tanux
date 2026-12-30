@@ -113,7 +113,7 @@ The Game Boy kernel itself writes at most 37 characters for `readline` and
 | `sort.c:6`, `:11` | `1536`, `96` | Total bytes and lines | **Done:** `SORT_BYTES_MAX`, `SORT_LINES_MAX` | yes |
 | `ls.c:21` | `LS_MAX 128` | Beyond it, one name per line | **Done:** moved to the header | yes |
 | `filecopy.c:32` | `65520u` | Largest file Files copies; beyond it, `Copy refused` | **Open:** `GB_COPY_MAX`, ready, both headers define it | yes |
-| `pg.c:27` | `PG_STDIN_MAX 2048` | Beyond it, `Out of memory` | **Done:** moved to the header | no; it has its own `pg.c` |
+| `pg.c:27` | `PG_STDIN_MAX 2048` | Beyond it, `Out of memory` | **Done:** moved to the header | yes, 4096 |
 | `lib/file_picker.c:8`, `:46`, `:102` | `[28]`, `27` | 28 pages; later files cannot be reached | **Done:** `UI_PICKER_PAGES` | no |
 | `files.c`, `desk.c` | 255 bytes | Part of a file checked for changes | No constant needed while `GB_TEXT_MAX` is at most 254 | no |
 | `desk.c` | one digit, then `+` | Task count above 9 | Layout, not a buffer; no constant | no |

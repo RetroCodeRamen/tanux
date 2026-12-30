@@ -58,7 +58,7 @@ import os, socket, sys, time
 
 monitor, serial, vga_first = sys.argv[1:4]
 GSH_PROMPT = "/home> "
-MORE = "-- More -- ("
+MORE = "--More--"
 MANUAL_FIRST = "TanuX PC manual (pre-1.0)"
 
 def serial_text():

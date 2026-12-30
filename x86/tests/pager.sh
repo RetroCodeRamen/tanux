@@ -1,9 +1,9 @@
 #!/bin/sh
-# Focused QEMU regression for the PC-only pg pager. Boots G-Shell, pages
+# Focused QEMU regression for the shared pg pager. Boots G-Shell, pages
 # packed /MANUAL.TXT with Space, Enter, b and q, then checks wrap at
 # column 80 on the test-only fixture /usr/bin/pgwrap.txt
-# (x86/tests/fixtures/pgwrap.txt), multi-file q, end of a short file, Unable to open, and
-# keyboard stdin. Asserts the visible page from a VGA text dump. pipes.sh
+# (x86/tests/fixtures/pgwrap.txt), multi-file q, a short file waiting at
+# (END), Unable to open, and keyboard stdin. Asserts the visible page from a VGA text dump. pipes.sh
 # checks pg on a pipe. Writes only under x86/build. Does not touch physical disks or
 # the network. QEMU is not ThinkPad validation.
 set -eu
@@ -65,13 +65,15 @@ trap cleanup EXIT
 
 set +e
 python3 - "$MONITOR" "$SERIAL" "$VGA_FIRST" "$VGA_SPACE" "$VGA_ENTER" \
-    "$VGA_BACK" "$VGA_MULTI" "$VGA_NEXT" "$VGA_STDIN" "$VGA_WRAP" <<'PY'
+    "$VGA_BACK" "$VGA_MULTI" "$VGA_NEXT" "$VGA_STDIN" "$VGA_WRAP" \
+    "$ROOT/rootfs/MANUAL.TXT" <<'PY'
 import os, socket, sys, time
 
 (monitor, serial, vga_first, vga_space, vga_enter, vga_back,
- vga_multi, vga_next, vga_stdin, vga_wrap) = sys.argv[1:11]
+ vga_multi, vga_next, vga_stdin, vga_wrap, manual) = sys.argv[1:12]
 GSH_PROMPT = "/home> "
-MORE = "-- More -- ("
+MORE = "--More--"
+END_MORE = "(END) more files"
 README_FIRST = "TanuX PC P3a read-only ramdisk."
 MANUAL_FIRST = "TanuX PC manual (pre-1.0)"
 # Test-only fixture x86/tests/fixtures/pgwrap.txt, packed at
@@ -182,18 +184,47 @@ def wait_dump(sock, path, pred, timeout, label):
         time.sleep(0.05)
     raise SystemExit("%s VGA wait failed: %r" % (label, last[0][:6] if last else None))
 
-def require_page(rows, first, label, absent=None, keys="Space page, Enter line, b back, q quit"):
+def require_page(rows, first, label, absent=None, status=None):
     text = "\n".join(rows)
-    if MORE not in rows[24]:
+    want = MORE if status is None else status
+    if want not in rows[24]:
         raise SystemExit("%s last VGA row missed pager status: %r" % (label, rows[24]))
-    if keys not in rows[24]:
-        raise SystemExit("%s status keys missing: %r" % (label, rows[24]))
     if first not in text:
         raise SystemExit("%s dump missed %r: %r" % (label, first, rows[:4]))
     if rows[0] != first:
         raise SystemExit("%s first VGA row is not %r: %r" % (label, first, rows[0]))
     if absent and absent in text:
         raise SystemExit("%s still showed %r" % (label, absent))
+
+def screen_lines(path):
+    """The screen lines pg makes of a file (C-054b)."""
+    with open(path, "rb") as fh:
+        data = fh.read()
+    lines, cur = [], ""
+    for c in data:
+        if c != 10 and len(cur) == 80:
+            lines.append(cur)
+            cur = ""
+        if c == 10:
+            lines.append(cur)
+            cur = ""
+        else:
+            cur += " " if c == 9 else chr(c) if 32 <= c <= 126 else "."
+    if cur:
+        lines.append(cur)
+    return lines
+
+def page_at(lines, top):
+    """All 25 rows, padded, of the page that starts at line TOP."""
+    body = lines[top:top + 24]
+    body += [""] * (24 - len(body))
+    body.append(MORE if top + 24 < len(lines) else "(END)")
+    return [line.ljust(80) for line in body]
+
+def require_full(full, want, label):
+    for r in range(25):
+        if full[r] != want[r]:
+            raise SystemExit("%s row %d is %r, not %r" % (label, r, full[r], want[r]))
 
 def require_wrap(rows, full, label):
     found = False
@@ -225,6 +256,10 @@ if not wait_for("G-Shell ready.", 18.0):
 if not wait_for(GSH_PROMPT, 6.0):
     raise SystemExit("G-Shell prompt missing")
 
+manual_lines = screen_lines(manual)
+if len(manual_lines) <= 49:
+    raise SystemExit("MANUAL.TXT is too short for the paging checks")
+
 sock = connect_monitor(4.0)
 try:
     before = prompt_count()
@@ -234,21 +269,23 @@ try:
         lambda rows, full: rows[0] == MANUAL_FIRST and MORE in rows[24],
         8.0, "first page")
     require_page(first_rows, MANUAL_FIRST, "first page")
+    require_full(first_full, page_at(manual_lines, 0), "first page")
     if "WRAP-TAIL" in "\n".join(first_rows):
         raise SystemExit("manual first page still carries pager test text")
 
     sendkey(sock, "spc")
-    spaced_rows, _ = wait_dump(
+    spaced_rows, spaced_full = wait_dump(
         sock, vga_space,
         lambda rows, full: rows[0] != MANUAL_FIRST and MORE in rows[24],
         8.0, "after Space")
     require_page(spaced_rows, spaced_rows[0], "after Space", absent=MANUAL_FIRST)
     if spaced_rows[0] == first_rows[0]:
         raise SystemExit("Space did not change the visible page")
+    require_full(spaced_full, page_at(manual_lines, 24), "after Space")
     space_top = spaced_rows[0]
 
     sendkey(sock, "ret")
-    entered_rows, _ = wait_dump(
+    entered_rows, entered_full = wait_dump(
         sock, vga_enter,
         lambda rows, full: rows[0] != space_top and MORE in rows[24],
         8.0, "after Enter")
@@ -258,14 +295,26 @@ try:
     if entered_rows[0] != spaced_rows[1]:
         raise SystemExit("Enter did not move the previous second row to the top: %r vs %r" % (entered_rows[0], spaced_rows[1]))
 
+    require_full(entered_full, page_at(manual_lines, 25), "after Enter")
+
+    # b goes back 24 lines from line 25: the first page moved up by one,
+    # with the first line after Space now on the last text row.
+    shifted = first_full[1:24] + [spaced_full[0], MORE.ljust(80)]
     sendkey(sock, "b")
-    backed_rows, _ = wait_dump(
+    backed_rows, backed_full = wait_dump(
         sock, vga_back,
-        lambda rows, full: rows[0] == space_top and MORE in rows[24],
+        lambda rows, full: rows[0] == first_rows[1] and MORE in rows[24],
         8.0, "after b")
-    require_page(backed_rows, space_top, "after b")
-    if backed_rows[:24] != spaced_rows[:24]:
-        raise SystemExit("b did not restore the page after Space")
+    require_page(backed_rows, first_rows[1], "after b", absent=MANUAL_FIRST)
+    if backed_rows[0] != first_rows[1]:
+        raise SystemExit("b did not go back one page to line 2: %r" % backed_rows[0])
+    require_full(backed_full, shifted, "after b")
+    require_full(backed_full, page_at(manual_lines, 1), "after b, from the file")
+    # The status is reverse video; the text above it is not.
+    with open(vga_back, "rb") as fh:
+        attrs = fh.read()[1::2]
+    if attrs[24 * 80:24 * 80 + len(MORE)] != bytes([0x70]) * len(MORE) or attrs[0] != 0x07:
+        raise SystemExit("after b: pager status is not reverse video")
 
     sendkey(sock, "q")
     if not wait_prompt_increase(before, 8.0):
@@ -286,8 +335,13 @@ try:
 
     before = prompt_count()
     run_line(sock, "pg /README.TXT")
+    wait_dump(
+        sock, vga_wrap,
+        lambda rows, full: rows[0] == README_FIRST and "(END)" in rows[24],
+        8.0, "short last file")
+    sendkey(sock, "q")
     if not wait_prompt_increase(before, 8.0):
-        raise SystemExit("end of a short last file did not return to G-Shell")
+        raise SystemExit("q on a short last file did not return to G-Shell")
 
     before = prompt_count()
     run_line(sock, "pg /nope")
@@ -308,12 +362,12 @@ try:
     run_line(sock, "pg /README.TXT /MANUAL.TXT")
     multi_rows, _ = wait_dump(
         sock, vga_multi,
-        lambda rows, full: rows[0] == README_FIRST and MORE in "\n".join(rows),
+        lambda rows, full: rows[0] == README_FIRST and END_MORE in rows[24],
         8.0, "first of two files")
     if MANUAL_FIRST in "\n".join(multi_rows):
         raise SystemExit("second file opened before the first file was read")
-    if "-- More -- (100%)" not in "\n".join(multi_rows):
-        raise SystemExit("last screen of the first file missed the 100%% status: %r" % multi_rows)
+    if END_MORE not in multi_rows[24]:
+        raise SystemExit("last screen of the first file missed (END) more files: %r" % multi_rows[24])
     sendkey(sock, "q")
     if not wait_prompt_increase(before, 8.0):
         raise SystemExit("q on the first of two files did not return to G-Shell")
@@ -325,7 +379,7 @@ try:
     run_line(sock, "pg /README.TXT /MANUAL.TXT")
     wait_dump(
         sock, vga_multi,
-        lambda rows, full: rows[0] == README_FIRST and MORE in "\n".join(rows),
+        lambda rows, full: rows[0] == README_FIRST and END_MORE in rows[24],
         8.0, "first of two files again")
     sendkey(sock, "spc")
     next_rows, _ = wait_dump(
@@ -347,14 +401,26 @@ try:
         sendkey(sock, "ret")
         n += 1
     sendkey(sock, "ctrl-d")
-    stdin_rows, _ = wait_dump(
+    stdin_lines = ["stdin pager start"] + ["stdin extra %02d" % i for i in range(1, 25)]
+    stdin_rows, stdin_full = wait_dump(
         sock, vga_stdin,
         lambda rows, full: rows[0] == "stdin pager start" and MORE in rows[24],
         8.0, "stdin page")
-    require_page(stdin_rows, "stdin pager start", "stdin page",
-                 keys="Space page, Enter line, q quit")
-    if "b back" in stdin_rows[24]:
-        raise SystemExit("stdin status offered b on unseekable input: %r" % stdin_rows[24])
+    require_page(stdin_rows, "stdin pager start", "stdin page")
+    require_full(stdin_full, page_at(stdin_lines, 0), "stdin page")
+    sendkey(sock, "spc")
+    _, last_full = wait_dump(
+        sock, vga_stdin,
+        lambda rows, full: rows[0] == "stdin extra 24" and "(END)" in rows[24],
+        8.0, "stdin last page")
+    require_full(last_full, page_at(stdin_lines, 24), "stdin last page")
+    sendkey(sock, "b")
+    stdin_back, stdin_back_full = wait_dump(
+        sock, vga_stdin,
+        lambda rows, full: rows[0] == "stdin pager start" and MORE in rows[24],
+        8.0, "stdin after b")
+    require_page(stdin_back, "stdin pager start", "stdin after b")
+    require_full(stdin_back_full, page_at(stdin_lines, 0), "stdin after b")
     sendkey(sock, "q")
     if not wait_prompt_increase(before, 8.0):
         raise SystemExit("q after stdin paging did not return to G-Shell")

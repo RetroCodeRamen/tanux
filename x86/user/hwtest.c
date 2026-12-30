@@ -7,7 +7,9 @@
  * write a function that returns 1 (pass) or 0, use NEED() for each
  * step, and add one run_auto() line in main().
  *
- * Work files live in /home/hwt.d, which is removed at the end. */
+ * Work files live in /home/hwt.d, which this run creates and removes at
+ * the end. If that name is taken, or the directory cannot be made and
+ * entered, no check runs and existing files stay as they are. */
 
 #include "gbui.h"
 #include "gbunix.h"
@@ -19,7 +21,6 @@
 #include "string.h"
 #include "tanux_display.h"
 #include "tanux_input.h"
-#include "tanux_power.h"
 #include "tanux_store.h"
 #include "unistd.h"
 
@@ -167,35 +168,190 @@ static int run(const char *path, const char *args)
     return pid < 0 ? pid : waitpid(pid);
 }
 
+static int owned; /* this run created DIR */
+
+/* Removes DIR and the work files in it, only when this run made DIR. */
 static void cleanup(void)
 {
     static const char *const files[] = {
-        "a", "b", "bg", "go", "m", "o", "p", "sub/x", 0
+        DIR "/a", DIR "/b", DIR "/bg", DIR "/go", DIR "/m", DIR "/o",
+        DIR "/p", DIR "/sub/x", 0
     };
     unsigned i;
 
-    if (chdir(DIR) == 0) {
-        for (i = 0; files[i]; i++)
-            (void)gb_unlink(files[i]);
-        (void)gb_rmdir("sub");
-    }
+    if (!owned)
+        return;
+    owned = 0;
+    for (i = 0; files[i]; i++)
+        (void)gb_unlink(files[i]);
+    (void)gb_rmdir(DIR "/sub");
     (void)chdir("/home");
     (void)gb_rmdir(DIR);
 }
 
+/* Creates a new DIR and enters it. A file or directory that already has
+ * that name is left alone. 0: the checks must not run. */
+static int enter_dir(void)
+{
+    int id;
+
+    if (gb_raw_resolve(DIR) >= 0 || mkdir(DIR) != 0)
+        return 0;
+    owned = 1;
+    id = gb_raw_resolve(DIR);
+    if (id >= 0 && chdir(DIR) == 0 && gb_raw_resolve(".") == id)
+        return 1;
+    cleanup();
+    return 0;
+}
+
 /* ---- automatic checks ---- */
 
-static const char SAMPLE[] = "pear\nfig\nfig\nkiwi 7\n";
+#define SAMPLE "pear\nfig\nfig\nkiwi 7\n"
 
-/* pg clears the screen, so this check runs before anything is printed. */
+/* Bounds of one gb_cell grid (C-101). The refused calls come first, so
+ * they must not open the screen; then the last cell is accepted. */
+static int grid_ok(unsigned rows, unsigned cols)
+{
+    return gb_cell(rows, 0, 'x') == -1 && gb_cell(0, cols, 'x') == -1 &&
+           gb_cell(~0u, 0, 'x') == -1 && gb_rowcolor(rows, 1) == -1 &&
+           gb_cell(rows - 1u, cols - 1u, 'x' | GB_REVERSE) == 0 &&
+           gb_rowcolor(rows - 1u, 1) == 0 &&
+           gb_cell(rows, 0, 'x') == -1 && gb_rowcolor(rows, 1) == -1;
+}
+
+/* Child side: the 20x18 grid, or the 80x25 one after gb_console_size. */
+static int grid_child(int wide)
+{
+    if (wide)
+        return grid_ok(gb_console_size(GB_CONSOLE_ROWS),
+                       gb_console_size(GB_CONSOLE_COLS)) ? 0 : 1;
+    return grid_ok(18, 20) ? 0 : 1;
+}
+
+/* File "a" with N bytes of text in 64-byte lines. */
+static int put_lines(unsigned n)
+{
+    unsigned i;
+    int fd;
+    int ok = 1;
+
+    for (i = 0; i < n; i++)
+        block[i] = (i & 63u) == 63u ? '\n' : 'p';
+    fd = gb_raw_openwrite("a", 1);
+    if (fd < 0)
+        return 0;
+    for (i = 0; i < n; i += 4096u) {
+        unsigned part = n - i < 4096u ? n - i : 4096u;
+
+        if (gb_raw_write(fd, block + i, part) != (int)part)
+            ok = 0;
+    }
+    if (gb_raw_close(fd))
+        ok = 0;
+    return ok;
+}
+
+static void stop(int pid)
+{
+    if (pid > 1) {
+        (void)proc_kill(pid);
+        (void)waitpid(pid);
+    }
+}
+
+/* Waits up to TICKS for PID to end. 1 while it still runs. */
+static int still_runs(int pid, int ticks)
+{
+    while (ticks > 0 && proc_info(pid, PROC_STATE) > 0) {
+        (void)sleep_ticks(2);
+        ticks -= 2;
+    }
+    return proc_info(pid, PROC_STATE) > 0;
+}
+
+/* pg ARGS, or "cat a | pg" when ARGS is empty, with its messages in
+ * "o". Returns its status, or 143 when it was still waiting after
+ * TICKS and had to be stopped. *TOOK gets the ticks used. With EXACT,
+ * cat must deliver all of "a": after a failed cat, pg would wait on
+ * short input too, so pg is stopped and -1 returned. Without EXACT the
+ * status of cat is ignored, because pg ends early on too much input. */
+static int run_pg(const char *args, int exact, int ticks, int *took)
+{
+    int writer = 0;
+    int pid;
+    int out;
+    int ok;
+    int fed;
+    int t = proc_info(0, PROC_SYS_IDLE);
+
+    out = gb_raw_openwrite("o", 1);
+    if (out < 0)
+        return -1;
+    if (!*args)
+        writer = spawn_stage("/usr/bin/cat", "a", 0);
+    pid = spawn_stage("/usr/bin/pg", args, 1);
+    ok = writer >= 0 && pid > 1 && stream_bind(writer, pid, -1, out) == 0;
+    gb_raw_close(out);
+    if (!ok) {
+        stop(writer);
+        stop(pid);
+        return -1;
+    }
+    /* The pipe holds 64 bytes: once cat has ended, pg read nearly all. */
+    if (writer) {
+        if (still_runs(writer, 1000)) {
+            stop(pid);
+            stop(writer);
+            return -1;
+        }
+        fed = waitpid(writer);
+        if (exact && fed != 0) {
+            stop(pid);
+            if (fed < 0)
+                stop(writer);
+            return -1;
+        }
+    }
+    if (still_runs(pid, ticks))
+        (void)proc_kill(pid);
+    if (took)
+        *took = (proc_info(0, PROC_SYS_IDLE) - t) & 32767;
+    return waitpid(pid);
+}
+
+/* Shared pg (C-054b) and the two cell grids it needs (C-101). pg draws
+ * full screen and waits for a key, so this runs before anything is
+ * printed and before this process calls gb_console_size. */
 static int check_pager(void)
 {
-    NEED(put_file("a", SAMPLE));
-    NEED(put_file("go", "pg a > p\n"));
-    NEED(run("/usr/bin/sh", "go") == 0);
-    strcpy(want, SAMPLE);
-    strcpy(want + strlen(want), "\n");
-    NEED(file_is("p", want));
+    int took = 0;
+    int hold;
+    int status;
+
+    NEED(run_pg("/nope", 0, 500, 0) == 2 && file_is("o", "Unable to open\n"));
+    NEED(run_pg("/nope /nope", 0, 500, 0) == 2 &&
+         file_is("o", "Unable to open\nUnable to open\n"));
+    /* One byte past the limit is refused; exactly the limit is paged. */
+    NEED(put_lines(PG_STDIN_MAX + 1));
+    NEED(run_pg("", 0, 1000, &took) == 1 && file_is("o", "Out of memory\n"));
+    hold = took * 2 < 50 ? 50 : took * 2 > 500 ? 500 : took * 2;
+    NEED(put_lines(PG_STDIN_MAX));
+    status = run_pg("", 1, hold, 0);
+    /* A stopped pg leaves its screen; the next child to end clears it. */
+    NEED(run(SELF, "-wide") == 0);
+    NEED(status == 143 && file_is("o", ""));
+    status = run_pg("a", 0, hold, 0);
+    /* The next child reuses the slot of one that chose 80x25. */
+    NEED(run(SELF, "-grid") == 0);
+    NEED(status == 143 && file_is("o", ""));
+    NEED(run(SELF, "-wide") == 0);
+    NEED(run(SELF, "-grid") == 0);
+    /* A child's choice does not reach its parent. */
+    NEED(gb_cell(18, 0, 'x') == -1 && gb_rowcolor(18, 1) == -1);
+    /* Any program started here may power off, so only a bad request. */
+    NEED(gb_power(0) == -1);
+    NEED(gb_unlink("a") == 0 && gb_unlink("o") == 0);
     return 1;
 }
 
@@ -1398,12 +1554,13 @@ static void offer_power(void)
         read_key();
         if (ch == GB_KEY_ENTER)
             return;
+        /* The shared programs, so this also tries them (C-055d). */
         if (ch == 'r') {
-            (void)tanux_reboot();
-            gb_puts("Reboot refused\n");
+            if (run("/usr/bin/reboot", "") != 1)
+                gb_puts("Reboot denied\n");
         } else if (ch == 'o') {
-            (void)tanux_poweroff();
-            gb_puts("Shutdown failed\n");
+            if (run("/usr/bin/shutdown", "") != 1)
+                gb_puts("Shutdown denied\n");
         }
     }
 }
@@ -1414,6 +1571,10 @@ static int child(const char *mode)
 {
     int i;
 
+    if (strcmp(mode, "-grid") == 0)
+        return grid_child(0);
+    if (strcmp(mode, "-wide") == 0)
+        return grid_child(1);
     if (strcmp(mode, "-catch") == 0)
         (void)sig_catch(SIGF_TERM);
     if (strcmp(mode, "-file") == 0)
@@ -1470,9 +1631,11 @@ int main(int argc, char **argv)
         gb_puts("Stop other jobs first\n");
         return 1;
     }
-    cleanup();
-    (void)mkdir(DIR);
-    (void)chdir(DIR);
+    /* The checks write relative names, so they run only inside a new DIR. */
+    if (!enter_dir()) {
+        gb_puts("Cannot use folder\n" DIR "\n");
+        return 1;
+    }
     pager = check_pager();
     pager_step = step;
 

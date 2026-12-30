@@ -188,7 +188,7 @@ rule 6).
 | Starting directory | `/home` | `/home` for G-Shell (C-009c, 2026-12-24). Kernel fallback shell and its `run` children start at `/` | No divergence for G-Shell. The kernel shell has no Game Boy counterpart (OQ-8, settled); it keeps `/` so its flat packed view and `run NAME` stay unchanged |
 | Root listing | `/` lists folders and root files; programs only in `/usr/bin` | Same (C-006b, 2026-12-24). Earlier PC builds also listed every packed program at `/` | No divergence. The old PC listing was a retained-test aid and made `/` look like `/usr/bin` (owner bug report, 0.7.4.1) |
 | Explicit `/NAME` launch | `/echo` is not a file: `Command not found` | Same (C-006b, 2026-12-24). Earlier PC builds ran `/usr/bin/NAME` | No divergence. The old alias in `ns_spawn` served retained tests, which now type `/usr/bin/NAME` or the bare name |
-| Pager wrap fixture | No pager | Test-only `/usr/bin/pgwrap.txt` packed from `x86/tests/fixtures/pgwrap.txt` | Keeps pager test text out of the user manual (owner, 2026-12-24). Packed beside the reject fixtures because TRD1 has no test-only area; `pg /usr/bin/pgwrap.txt` is harmless to users |
+| Pager wrap fixture | Shared `pg` on the 20×18 LCD | Test-only `/usr/bin/pgwrap.txt` packed from `x86/tests/fixtures/pgwrap.txt` | Keeps pager test text out of the user manual (owner, 2026-12-24). Packed beside the reject fixtures because TRD1 has no test-only area; `pg /usr/bin/pgwrap.txt` is harmless to users. Packed presence is not proof of wrap; `pager.sh` dumps the VGA page |
 | Prompt | Title bar `G-Shell  ` and the current directory, 20 cells | The current directory inline, `/home> `, from a title of up to 37 cells | Owner PC prompt, 2026-12-22; the directory follows C-052 (2026-12-24). Same shared `gsh.c`; the wider console shows more of the path |
 | Submitted command | Typed in the prompt area; G-Shell prints `> LINE` in the output | The PC readline erases the typed `> LINE`, so G-Shell's print completes `/home> LINE` on the same row. The serial log keeps both lines. If a job printed into the row, the screen shows both too | The PC prompt is inline in the output (C-011b), and serial cannot erase. Same shared `gsh.c` |
 | `ls` width | Columns at 20 cells | Columns at 80 | Same shared `ls.c` (C-053); `gb_console_size` differs (C-041) |
@@ -197,24 +197,25 @@ rule 6).
 | Overlay capacity | 112 records, ~118 KiB blocks | 128 entries, 1 MiB | Owner P4b bound for this slice |
 | `/rom` view | Present | Absent | No cartridge ROM; packed TRD1 is the factory image |
 | Console colours | Row palette 0 dark text on cream LCD | Palette tokens: ink on cream; row palettes 0–7 as Game Boy text-on-background with cream / ink text (see Palette tokens on the PC) | Guide rule 3 (C-043); the VGA DAC is programmed from `x86/kernel/palette.h` |
-| Display | 20×18 LCD | Native VGA text 80×25; 20×18 text programs use part of that screen; graphics programs get the 160×144 canvas at 2× or 3× on 640×480 | See Graphics canvas above. `x86/kernel/display.h` holds the sizes and `/etc/screen.conf` the scale; the graphics resolution belongs to the driver ([DRIVERS.md](DRIVERS.md)) |
+| Display | 20×18 LCD | Native VGA text 80×25; 20×18 text programs that never call `gb_console_size` still use the doubled map on part of that screen (C-101); graphics programs get the 160×144 canvas at 2× or 3× on 640×480 | See Graphics canvas above. `x86/kernel/display.h` holds the sizes and `/etc/screen.conf` the scale; the graphics resolution belongs to the driver ([DRIVERS.md](DRIVERS.md)). Dual-mode cell map is provisional until every shared text app calls `gb_console_size` |
 | Keyboard | Handheld buttons; A appends, B deletes, Start submits | Keyboard first: Enter = A, Esc = B, lone Ctrl = Start, lone Alt = Select, Space and Tab ordinary | Owner decision 2026-12-23 revising C-012 and OQ-2. Game Boy buttons emulate a keyboard on a handheld; the PC uses a real keyboard. Enter still submits a text line because that is PC confirm. At a PC text prompt Esc (B) does not submit and does not delete; Backspace deletes. Game Boy readline B deletes the last character |
-| Reboot / shutdown | `restart` or `reboot yes`; no software power-off | `reboot` and `shutdown` with no confirmation word; ABI v0 `sys_reboot` (50) and `sys_poweroff` (51); APM, then QEMU PM1a / isa-debug-exit only when the test-only QEMU methods flag is set, then the safe-to-turn-off halt | PC hardware can reset and power off; GBC confirmation words stay GBC-only. Calls 50 and 51 are PC-only (C-023, C-024b). QEMU ports are not written on the ThinkPad |
+| Reboot / shutdown | `restart` or `reboot yes`; no software power-off | Shared `reboot.c` with `GB_REBOOT_CONFIRM` 0; shared `shutdown.c`; ABI v0 `sys_reboot` (50) and `sys_poweroff` (51) behind `gb_power`; APM, then QEMU PM1a / isa-debug-exit only when the test-only QEMU methods flag is set, then the safe-to-turn-off halt | PC hardware can reset and power off; GBC confirmation words stay GBC-only (C-055d). Calls 50 and 51 are PC-only (C-023, C-024b). If `gb_power` succeeds it does not return, so shared `shutdown` never draws its two-line message; the kernel halt sentence stays. QEMU ports are not written on the ThinkPad |
 | Kernel-shell return | Recovery `gsh` | Kernel-shell `gsh` relaunches `/usr/bin/gsh` | Owner hardware note 2026-12-22: after G-Shell exit the fallback shell needs a named return command |
 | Fault status | Session abandon | 255 | PC ring-3 recovery |
 | Forced `proc_kill_gen` | 143 | 143 | Matches GBC M4a |
 | SIGKILL default | 137 | 137 | Matches C-015b |
-| Manual reader | On-device manual | `pg /MANUAL.TXT` (`pg MANUAL.TXT` only after `cd /`) | PC-only pager; `more` and `less` stay reserved |
+| Manual reader | On-device manual | `pg /MANUAL.TXT` (`pg MANUAL.TXT` only after `cd /`) | Shared `pg`; `more` and `less` stay reserved |
 | Motd pager hint | Game Boy greeting is edition-specific | `/motd.txt` includes `Type pg /MANUAL.TXT for the manual.` and `hwtest tests this PC.` | PC ships an 80-column packed manual; the Game Boy LCD is 20 columns. The hint uses the absolute path because G-Shell starts in `/home` |
-| Pager | No catalog pager | PC-only `/usr/bin/pg` from `x86/user/pg.c` | C-007b / C-032j: catalog-free name; VGA 80×25; GBC has no pager yet |
+| Pager | Shared `c_sdk/sdcc/pg.c` at 20×17 text plus status | Same unchanged source; 24 text rows plus status on VGA 80×25 after `gb_console_size` (C-101) | Same keys and status strings (C-054b). Size comes from `gb_console_size`. `PG_STDIN_MAX` is 4096 on the PC (Game Boy 2048, C-044): 4096 bytes fit and byte 4097 gives `Out of memory`, exit 1. The PC has no 4 KiB arena and keeps the limit of its earlier pager |
+| Pager without a terminal | `gb_key` fails and `pg` exits 2 | `gb_key` waits for any live process | See Terminal in a pipeline below |
 | Jobs probe | GBC `topworker` / G-Shell `kill` | PC-only `/usr/bin/jobloop` from `x86/user/jobloop.c`, beside the shared `topworker` | `topworker` prints nothing. `jobloop` remains the looping diagnostic that prints `jobloop: live`, then `jobloop: tick`. The one-argument SIGKILL helper is used by the jobs test |
 | Copied `gsh.c` parentheses | SDCC accepts `while(c=*s++)` in `parse_pid` | Shared app objects add `-Wno-error=parentheses`; the warning stays visible | Shared sources must stay unchanged. PC GCC treats that assignment as `-Wparentheses` under `-Werror`. Kernel, `x86/sdk`, and PC-only helpers still fail on it |
 | Process generation | 15-bit GBC generation | 32-bit generation stamp | PC identity already uses a 32-bit stamp. Shared `proc_info` returns `int`, so a stamp past 2³¹ is negative; `-1` still means unavailable |
 | Session-root kill | GBC PID 1 is the session root | Any direct child of kernel PID 1 may signal any other user process | PC PID 1 is the kernel session. G-Shell is one such child; kernel-shell `run` starts another |
 | G-Shell `kill 1` | `Not permitted` (PID 1 is the session shell) | `No such job` | PC PID 1 is the kernel session and is not a held user identity, so `proc_signal` returns `SIG_NOPROC` |
-| Pager keys | — | Space page, Enter line, `b` back, `q` quit | PC text keys; GBC stdin is line-oriented, so a later shared pager needs a raw key path |
-| Pager width | 20-column LCD | Hard-coded native 80 columns until a console-width call exists | C-021; neither edition has that call yet. 80 is the PC VGA width, not 160×144 |
-| Pager screen | — | `gb_console_reset` clears VGA text and scrollback on each page | Need a blank 80×25 page; `gb_clear` would enter the 20×18 tile map |
+| Pager keys | A/Right, Down, Up, Left, B; Space, Enter, `b`, `q`, Backspace | Same shared keys. Esc currently also quits while the C-012 button map is still on | Owner input revision 2026-12-26: public PC apps will use native controls; input parity is pending until qualified. `docs/OWNER-INPUT-PLAN-20261226.md` is not in this worktree |
+| Pager width | 20-column LCD | 80 columns and 25 rows from `gb_console_size` | Same prototype (C-041). Values differ because PC console text is VGA 80×25 |
+| Pager screen | Full LCD | `gb_clear` after `gb_console_size` draws the 80×25 map (C-101) | Shared `pg` uses the terminal subset, not `gb_console_reset` |
 | Persistence | Immediate SRAM | Fast mode: `shutdown`, `reboot` and Ctrl+Alt+Del write the files to the boot floppy, and the next start loads them. A power cut loses the changes since then, and the next start warns. `mode=live` is accepted but works as `fast` and says so; live mode and `sync` come in 0.8. Missing `store.conf` means `fast` | A floppy is slow and has no battery RAM (C-036) |
 | Failed save | Cannot happen at power-off: SRAM is already written | The kernel prints `store: not saved:` and the reason, the machine keeps running, and `shutdown` or `reboot` prints `Shutdown denied` or `Reboot denied` with status 1 (C-055). Ctrl+Alt+Del stops too | A floppy can be full, write-protected, missing, exchanged or bad. Going on would lose the files; switching the power off still gives them up on purpose. The kernel messages are provisional |
 | Room for files | GBUFS size of the cartridge; a write fails when it is full | RAM holds 1 MiB, one saved copy 467 KiB; more shows as `the floppy is full` at shutdown | Two copies share the free floppy space, so that a failed save never damages the good one |
@@ -236,10 +237,11 @@ rule 6).
 | Input query | No packed `input` program | PC-only `/usr/bin/input` and ABI v0 `input_info` (54) | The Game Boy has no `/etc/input.conf` yet. `input` is absent from `docs/PROGRAM-CATALOG.md` (C-007b). Provisional until the Game Boy edition names a shared input query |
 | Store query | No packed `store` program; GBC SRAM has no fast/live switch | PC-only `/usr/bin/store` and ABI v0 `store_info` (55) | Fast floppy mode is a PC divergence (C-036c). `store` is absent from `docs/PROGRAM-CATALOG.md` (C-007b). Provisional until the Game Boy edition names a shared store query |
 | Copied `c_sdk` app warnings | SDCC accepts mixed `int`/`unsigned` compares such as `filecopy.c` `n>65520u-total` and `head.c` `i<got`, unused `main` parameters in `true.c` / `false.c`, and the one-line `if` plus following statements in `strings.c:19` | `filecopy.o` and every `CSDK_CLI` object add `-Wno-error=sign-compare`; `CSDK_CLI` objects also add `-Wno-error=unused-parameter` and `-Wno-error=misleading-indentation`. The warnings stay visible. Copied apps keep `-Wno-error=parentheses` | Shared sources must stay unchanged; PC GCC treats those compares as `-Wsign-compare`, unused `argc`/`argv` as `-Wunused-parameter`, and `strings.c` `if(n==4) putchar(10); close(fd);` as `-Wmisleading-indentation`. Kernel, `x86/sdk`, and PC-only helpers still fail on them |
-| Console size values | `gb_console_size` reports the Game Boy console (20 columns) | `gb_console_size` reports the live VGA text console: 80 columns, 25 rows, 400 kept lines (ABI v0 `console_size`, 56) | Same prototype and field numbers (C-041). The values differ because PC console text is VGA 80×25 with a 400-line scrollback (C-032k), not the 20×18 LCD. The 20×18 canvas-mode grid is never reported |
-| Console probe | No `conprobe` program | PC-only `/usr/bin/conprobe` prints `gb_console_size` and the `gb_key_char` codes | QEMU check for the shared calls (C-041, C-042). `conprobe` is absent from `docs/PROGRAM-CATALOG.md` (C-007b) |
+| Console size values | `gb_console_size` reports the Game Boy console (20 columns) | `gb_console_size` reports the live VGA text console: 80 columns, 25 rows, 400 kept lines (ABI v0 `console_size`, 56). A successful call also selects the native `term_cell` map for that process (C-101) | Same prototype and field numbers (C-041). The values differ because PC console text is VGA 80×25 with a 400-line scrollback (C-032k), not the 20×18 LCD. The 20×18 canvas-mode grid is never reported. Selecting the map from `gb_console_size` is a PC-only mechanism, provisional. The PC `curses.h` keeps `LINES` 18 and `COLS` 20 for that reason, while C-051c takes them from `gb_console_size` |
+| Console probe | No `conprobe` program | PC-only `/usr/bin/conprobe` prints `gb_console_size` and the `gb_key_char` codes; `conprobe grid` checks both cell grids | QEMU check for the shared calls (C-041, C-042) and C-101. `conprobe` is absent from `docs/PROGRAM-CATALOG.md` (C-007b) |
 | Self-test `hwtest` | `c_sdk/sdcc/hwtest.c`: ROM and SRAM banks, WRAM, GBUFS, LCD palettes, joypad | Same name and summary style, own source `x86/user/hwtest.c`: files, processes, signals, timer, text programs, `/etc`, keyboard, scrollback. Skips with `s` (Game Boy START) and also writes `/home/hwtest.log` | The Game Boy checks need cartridge hardware. A keyboard test cannot use a tested key as its skip key (C-100) |
 | Self-test start condition | Refuses while persistent jobs run: `Run bgstop first.` | Refuses while any other job is held: `Stop other jobs first` | The PC has five process slots and no `bgstop`; the checks need every free slot |
+| Self-test work files | `diagfs` and `diagdisk` use `/home/hwtest.*` and may overwrite them | Works only in a `/home/hwt.d` that the same run created and entered. A taken name or a failed `mkdir` or `chdir` prints `Cannot use folder` and `/home/hwt.d`, leaves existing files alone and exits 1 | PC `hwtest` has its own source (C-100b) and writes relative names. The PC review requires that files it did not create stay untouched |
 | Open files during namespace change | A8 namespace calls require closed descriptors | Unlink, rename, or restore of an open file keeps that descriptor on the retired slot until the last close | PC descriptors hold a slot index; orphaning the slot prevents a reused entry from aliasing another file |
 | `malloc` heap | `kalloc` grows the program inside its 4 KiB bank, so the heap is what code and data leave free. `PROC_BYTES` grows with it | Fixed 4,080-byte heap in the program's BSS, present only in programs that call `malloc`. PC `proc_info` reports 0 for `PROC_BYTES`, with or without a heap | PC images are not confined to a 4 KiB bank. 4,080 bytes is the most one Game Boy call can add, so every request that fits there fits here, and 4,096 or more fails on both. Steps, zeroing, `NULL` cases and no `free` are the same |
 | Plain `char` | Unsigned (host-C and SDCC) | Signed in i386 GCC. `cblock.o` is compiled with `-funsigned-char` | `cblock.c` compares a `char` with `i&255`, which fails from 128 up when `char` is signed. Other shared objects keep the GCC default |
@@ -349,7 +351,7 @@ tested. Paths without a folder are in `c_sdk/sdcc/`; `ports/grep.c` and
 | Line, 128 | `ports/grep.c:17`, `:29`, `ports/uniq.c:15`, `:30`, `sort.c:38` | `grep`: `Nontext/long line`; `uniq` and `sort` stop, status 2 | `GB_TEXT_LINE_MAX` 1024 |
 | Sort, 1,536 bytes and 96 lines | `sort.c:6`, `:11` | No output, status 2 | `SORT_BYTES_MAX` 16384, `SORT_LINES_MAX` 255 (the count is 8 bits) |
 | `ls` columns, 128 names | `ls.c:21` | One name per line | `LS_MAX` 256: more than the 80 packed and 128 saved entries together |
-| `pg` input, 4,096 bytes | `x86/user/pg.c`; 2,048 in the shared `pg.c:27` | `Out of memory` | `PG_STDIN_MAX` 32768 |
+| `pg` input, 4,096 bytes | `PG_STDIN_MAX` in `x86/sdk/include/gbunix.h`, used by shared `pg.c`; Game Boy 2048 | 4,096 bytes fit; byte 4,097 gives `Out of memory`, exit 1 | `PG_STDIN_MAX` 32768, still queued. Change the manual, `abi.sh` and `pipes.sh` with it |
 | File copy, 65,520 bytes | `filecopy.c:32` | `Copy refused`, although the PC can hold 1 MiB in RAM | `GB_COPY_MAX`, now defined as `65520u`: 1048576. One floppy save holds 467 KiB |
 | File picker, 28 pages | `lib/file_picker.c:8`, `:46`, `:102` | Later files cannot be reached | `UI_PICKER_PAGES` stays 28: 252 names are enough |
 | Typed input line, 71 | kernel `syscall.c:29` | `syscall: line too long`, and the line is lost | 127, and refuse the key instead (C-008e) |
@@ -380,6 +382,30 @@ Not fixed here; both belong to P4g and break C-008e.
   argument text, but a program that reads it with `shell_args` gets only the
   first 37, without an error. G-Shell cannot reach this: its line is shorter.
 - A typed input line over 71 characters is thrown away whole.
+
+## Not applicable on the PC
+
+These Game Boy catalog programs stay off the PC image. Packed
+presence is not required, and is not proof of anything else.
+
+| Name | Why it is not packed |
+|---|---|
+| `bankdemo` | Banked workspace demo; the PC has no Game Boy mapper banks |
+| `bigdemo` | Large banked image demonstration |
+| `cbank` | Multi-bank C demonstration |
+| `fardemo` | Far-call demonstration across banks |
+| `diagdisk` | Internal SD/disk diagnostic |
+| `diagfs` | Internal filesystem diagnostic used by hardware tests |
+| `diagpeer` | Internal IPC diagnostic peer |
+| `diagsram` | Internal mapper/SRAM diagnostic |
+| `tracepool` | Internal full-pool diagnostic helper |
+| `storcheck` | Storage trace on Game Boy SRAM/SD |
+| `recovery` | Native cartridge recovery internals |
+| `allocdemo` | Native bump-allocator demo, not portable C |
+| `filedemo` | Native file example, not a portable C source in this tree |
+| `hello` | Game Boy native hello; the PC packs its own loader example as `hello` (C-007, rename still queued) |
+| `hwtest` | Game Boy cartridge self-test; the PC packs its own `hwtest` (C-100) |
+| `upper` | Exists only as `apps/upper.gbh`; there is no portable C source yet |
 
 ## Not divergences
 
