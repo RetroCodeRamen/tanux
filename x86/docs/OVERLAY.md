@@ -212,7 +212,7 @@ Unchanged sources, compiled with `x86/sdk` shims:
 | `copy` | `c_sdk/sdcc/copy.c` |
 | `filecopy` | `c_sdk/sdcc/filecopy.c` |
 | `sh` | `c_sdk/sdcc/sh.c` |
-| `ovfill` | `x86/user/ovfill.c` (PC test helper) |
+| `ovfill` | `x86/user/ovfill.c` (PC test helper, test image only) |
 
 `c_sdk/` is not edited. `edit` inserts typed characters, and Enter
 inserts a newline (C-042b). Esc maps to GBC B and deletes. A lone Ctrl tap is Start and saves.

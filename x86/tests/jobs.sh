@@ -17,7 +17,7 @@ set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 BUILD="$ROOT/build"
-IMG="$BUILD/gbunix.img"
+IMG="$BUILD/gbunix-test.img"
 SERIAL="$BUILD/jobs-serial.log"
 QEMU_LOG="$BUILD/jobs-qemu.log"
 MONITOR="$BUILD/jobs.mon"

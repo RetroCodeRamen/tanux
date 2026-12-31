@@ -96,8 +96,9 @@ DESK = "Press Enter to start Desk. Open each menu, then leave with System,\nExit
 DESK_GOOD = "Press Enter if Desk looked right, n if not"
 PAINT = "Press Enter to start Paint. In Paint press Enter to draw a dot, tap\nCtrl, then press Enter to save" # see desk.sh
 NOTES = "Press Enter to start Notes. In Notes type a word, tap Ctrl, click\nSave, then hold Ctrl and press D" # see desk.sh
-BROWSER = ("Press Enter to start Files. Click hwfiles.txt, Open, then Notes. Type a\n"
-           "word, tap Ctrl, click Save, hold Ctrl and press D, then click Close") # see desk.sh
+BROWSER = ("Press Enter to start Files. In /home/hwt.d click hwfiles.txt, Open,\n"
+           "then Notes. Type a word, tap Ctrl, click Save, hold Ctrl and press D,\n"
+           "then click Close") # see desk.sh
 POWER = "r = reboot, o = power off, Enter = back to the shell"
 
 def serial_text():
@@ -258,7 +259,7 @@ def use_notes(at):
 
 def use_browser(at):
     """Start Files; every program puts the pointer in the centre (80, 72).
-    /home holds only hwfiles.txt here, so it is the first row."""
+    /home/hwt.d holds only hwfiles.txt here, so it is the first row."""
     def click(dx, dy): # even canvas pixels; three counts each
         for _ in range(6):
             sock.sendall(b"mouse_move %d %d\n" % (dx // 2, dy // 2))
@@ -416,12 +417,11 @@ try:
         raise SystemExit("report %r != %r" % (got, want + "\n"))
 
     # 2. Refusal while a job runs, then failures must be reported.
-    # jobloop prints tick lines at any time, so these waits look for the
-    # wanted line and then the prompt instead of comparing exact output.
-    # G-Shell writes a number, the text after it and the line end in
-    # separate calls, so jobloop can print between them. jobloop prints no
-    # digits: the digits of the output are the number G-Shell printed.
-    begin = start_line("jobloop &")
+    # topworker is the endless job of the user image. These waits look for
+    # the wanted line and then the prompt. G-Shell writes a number, the text
+    # after it and the line end in separate calls; the digits of the output
+    # are the number G-Shell printed.
+    begin = start_line("topworker &")
     at = wait_from(begin, " started", 6.0)
     pid = "".join(c for c in serial_text()[begin:at] if c in "0123456789")
     if not pid:

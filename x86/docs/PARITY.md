@@ -6,9 +6,8 @@ proof: a row that says Packed still needs the focused test or
 `hwtest` check named in the note. QEMU is not ThinkPad validation.
 
 "In build" means `x86/Makefile` compiles the named source. That build
-and its tests had not run when these rows were written. Packed item
-count, byte count and overlap with writable and root IDs were not
-measured. The three converted programs keep their earlier names.
+and its tests had not run when these rows were written. The three
+converted programs keep their earlier names.
 
 ## Factory programs
 
@@ -48,8 +47,8 @@ measured. The three converted programs keep their earlier names.
 | `gsh` | Packed | Boot shell; kernel-shell fallback kept |
 | `head` | Packed | Unchanged `c_sdk/ports/head.c` |
 | `hello` | Packed PC loader example | C-007: Game Boy native hello is a different program |
-| `hwtest` | Packed PC source | C-100b; Game Boy `hwtest` is cartridge-only |
-| `procdemo` | Packed | Unchanged; legacy PID fixtures stay |
+| `hwtest` | Packed PC source | C-100d; Game Boy `hwtest` is cartridge-only |
+| `procdemo` | Packed | Unchanged; `sched.sh` on the test image. Legacy PID fixtures are only there |
 | `readline` | Packed | Unchanged `c_sdk/examples/readline.c` |
 | `sdargs` | Packed | Factory name for `c_sdk/sdcc/args.c` |
 | `sdcmp` | Packed | SDCC twin of `cmp` |
@@ -85,10 +84,10 @@ measured. The three converted programs keep their earlier names.
 | `recovery` | Not applicable | Native recovery internals |
 | `upper` | Not packed | Only `apps/upper.gbh`; no portable C source |
 
-PC-only packed names stay: `screen`, `input`, `store`, `jobloop`,
-`sched`, `ovfill`, `conprobe`, and the PC `hwtest`. Test-only
-fixtures such as `/usr/bin/pgwrap.txt` stay packed because TRD1 has
-no separate test area; they are not user inventory.
+PC-only packed names in the user inventory: `screen`, `input`,
+`store` and the PC `hwtest`. `copy` is the shared `copy.c` under a
+second name. Test-only fixtures are not user inventory (C-102); see
+the design checkpoint below.
 
 ## Command behaviour
 
@@ -103,7 +102,9 @@ no separate test area; they are not user inventory.
 | `reboot` | `reboot yes` | Plain `reboot`; `yes` ignored | C-055d; `GB_REBOOT_CONFIRM` 0 |
 | `shutdown` | Two-line safe-to-turn-off, then wait | Power-off, or kernel halt sentence | Shared source; `gb_power` success does not return |
 | Refused power | `Reboot denied` / `Shutdown denied`, exit 1 | Same, outside G-Shell or after a failed save | `power.sh`, `persist.sh` |
-| `hwtest` work files | `/home/hwtest.*` may be overwritten | Only in a new `/home/hwt.d`; a taken name gives `Cannot use folder`, exit 1 | C-100b; PC review requirement; `hwtest-dir.sh`, run pending |
+| `hwtest` work files | `/home/hwtest.*` may be overwritten | Only in a new `/home/hwt.d`; a taken name gives `Cannot use folder`, exit 1. Paint, Notes and File browser write `hwpaint.gfx`, `hwnotes.txt` and `hwfiles.txt` there, not in `/home` | C-100d; PC review requirement; `hwtest-dir.sh`, run pending |
+| `ls /usr/bin` | Catalog programs, including internal `diag*` helpers | Catalog programs and PC-only user programs; no test fixtures | C-102; `inventory.sh`, `hwtest` `Ramdisk`; run pending |
+| `proc_root`, `proc_peer` | Not in the catalog; `tests/test_relocation.py` builds them | Not in `/usr/bin` | Fixed-PID fixtures, only in the PC test image; `inventory.sh` |
 | `gbtop` | Full-screen Game Boy monitor | Packed text screen, 20×18 doubled | Input audit pending; graphical parts remaining |
 
 ## Input audit (pending qualification)
@@ -126,10 +127,25 @@ Desk, Files, Notes, Paint, `edit`, `termdemo`, `pg`, G-Shell, and
 the GBUI helpers. Games keep the Game Boy joypad mapping as the
 default. Input parity stays pending until qualification.
 
-## Design checkpoint leftovers
+## Design checkpoint
 
-Packed item count, packed bytes and nonoverlap with writable and
-root IDs need a later run that may measure the image. Separate
-test-only fixtures from user inventory without losing test coverage:
-`pgwrap.txt` is listed as a fixture above; a ramdisk inventory split
-is still remaining.
+Details are in [RAMDISK.md](RAMDISK.md). Counts come from reading the
+packing list; the build and `inventory-test` had not run.
+
+| | User image | Test image |
+|---|---|---|
+| Packed items, of 80 | 64 | 79 |
+| Packed IDs | 32–95 | 32–110 |
+| Packed bytes, of 327,680 | Not measured | Not measured |
+
+Packed IDs end at 111 even at the cap. Writable IDs are 112–239 and
+the root ID is 255, so the ranges do not overlap.
+`make -C x86 inventory-test` measures the bytes and writes
+`build/INVENTORY.json`.
+
+The 15 test-only fixtures in `x86/tests/fixtures.list` are packed only
+into `build/gbunix-test.img`. The ten tests that use them, or that
+expect the listing with them, boot that image with unchanged checks.
+`hwtest.sh` stays on the user image and starts `topworker &` as its
+background job. `hwtest` fails on the test image by design, because
+its `Ramdisk` check refuses fixtures.

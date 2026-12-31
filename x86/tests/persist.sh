@@ -13,7 +13,7 @@ ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 BUILD="$ROOT/build"
 QEMU=${QEMU_REAL:-qemu-system-i386}
 
-[ -f "$BUILD/gbunix.img" ] || { echo "missing image: $BUILD/gbunix.img" >&2; exit 1; }
+[ -f "$BUILD/gbunix-test.img" ] || { echo "missing image: $BUILD/gbunix-test.img" >&2; exit 1; }
 command -v "$QEMU" >/dev/null 2>&1 || { echo "missing emulator: $QEMU" >&2; exit 1; }
 
 . "$BUILD/layout.sh"
@@ -39,7 +39,7 @@ KEPT = "store: the last saved copy is kept\n"
 KEYS = {" ": "spc", "/": "slash", ".": "dot", ">": "shift-dot", "=": "equal",
         "-": "minus"}
 
-base = bytearray((build / "gbunix.img").read_bytes())
+base = bytearray((build / "gbunix-test.img").read_bytes())
 if any(base[FLAG:]):
     raise SystemExit("the built image has data in the save area")
 base[power_lba * SEC + 1] = 0x5A      # test-only: QEMU power-off works

@@ -7,9 +7,12 @@
  * write a function that returns 1 (pass) or 0, use NEED() for each
  * step, and add one run_auto() line in main().
  *
- * Work files live in /home/hwt.d, which this run creates and removes at
- * the end. If that name is taken, or the directory cannot be made and
- * entered, no check runs and existing files stay as they are. */
+ * Work files live in /home/hwt.d, which this run creates and removes.
+ * Automatic checks and the Paint, Notes and File browser checks all
+ * write there. If that name is taken, or the directory cannot be made
+ * and entered, those checks do not run and existing files stay as they
+ * are. A name such as /home/hwpaint.gfx that a user already holds is
+ * never opened, written or removed. */
 
 #include "gbui.h"
 #include "gbunix.h"
@@ -27,7 +30,14 @@
 #define SELF "/usr/bin/hwtest"
 #define DIR  "/home/hwt.d"
 #define LOG  "/home/hwtest.log"
-#define SPARE "/usr/bin/pgwrap.txt" /* factory text nobody needs meanwhile */
+#define PAINTF DIR "/hwpaint.gfx"
+#define NOTESF DIR "/hwnotes.txt"
+#define FILESF DIR "/hwfiles.txt"
+/* File ID ranges of kernel/ns.c and kernel/overlay.h. gb_raw_resolve
+ * gives a changed factory file a writable ID. */
+#define ID_PACKED   32
+#define ID_WRITABLE 112
+#define ID_ROOT     255
 
 #define PASS 1
 #define FAIL 2
@@ -175,7 +185,7 @@ static void cleanup(void)
 {
     static const char *const files[] = {
         DIR "/a", DIR "/b", DIR "/bg", DIR "/go", DIR "/m", DIR "/o",
-        DIR "/p", DIR "/sub/x", 0
+        DIR "/p", DIR "/sub/x", PAINTF, NOTESF, FILESF, 0
     };
     unsigned i;
 
@@ -202,6 +212,17 @@ static int enter_dir(void)
     if (id >= 0 && chdir(DIR) == 0 && gb_raw_resolve(".") == id)
         return 1;
     cleanup();
+    return 0;
+}
+
+/* Paint, Notes and File browser write only in a DIR this run owns. */
+static int take_dir(void)
+{
+    if (owned)
+        return 1;
+    if (enter_dir())
+        return 1;
+    gb_puts("Cannot use folder\n" DIR "\n");
     return 0;
 }
 
@@ -475,9 +496,20 @@ static int sum_file(int fd, unsigned *sum)
     return n < 0 ? -1 : (int)total;
 }
 
-/* Every packed program, read twice, straight from the boot image. */
+/* 1 while PATH still is the unchanged factory file. */
+static int untouched(const char *path)
+{
+    int id = gb_raw_resolve(path);
+
+    return id >= ID_PACKED && id < ID_WRITABLE;
+}
+
+/* Every packed program, read twice, straight from the boot image. Each
+ * unchanged factory entry must be a PC program: test fixtures are not
+ * shipped (C-102). Packed, writable and root IDs must not overlap. */
 static int check_ramdisk(void)
 {
+    static const unsigned char gbx[5] = { 'G', 'B', 'X', 1, 0x86 };
     char path[32];
     char entry[13];
     unsigned sum1;
@@ -485,33 +517,48 @@ static int check_ramdisk(void)
     unsigned files = 0;
     int dir;
     int id = 0;
+    int at;
     int len1;
     int len2;
     int fd;
+    int ok;
 
     fd = gb_raw_open("/usr/bin/hello");
     NEED(fd >= 0);
     len1 = gb_raw_read(fd, text, 3);
     gb_raw_close(fd);
     NEED(len1 == 3 && memcmp(text, "GBX", 3) == 0);
+    NEED(gb_raw_resolve("/") == ID_ROOT);
+    at = gb_raw_resolve(DIR);
+    NEED(at >= ID_WRITABLE && at < ID_ROOT);
     dir = gb_raw_resolve("/usr/bin");
     NEED(dir >= 0);
     while ((id = dir_next(dir, id, entry)) >= 0) {
-        id++;
-        if (entry[strlen(entry) - 1u] == '/')
+        at = id++;
+        NEED(at >= ID_PACKED && at < ID_ROOT);
+        if (entry[strlen(entry) - 1u] == '/') {
+            step--;
             continue;
+        }
         strcpy(path, "/usr/bin/");
         strcpy(path + 9, entry);
         fd = gb_raw_open(path);
         NEED(fd >= 0);
+        ok = 1;
+        if (at < ID_WRITABLE && gb_raw_resolve(path) == at)
+            ok = gb_raw_read(fd, text, sizeof gbx) == (int)sizeof gbx &&
+                 memcmp(text, gbx, sizeof gbx) == 0 &&
+                 gb_raw_seek(fd, 0) == 0;
         len1 = sum_file(fd, &sum1);
         len2 = gb_raw_seek(fd, 0) ? -1 : sum_file(fd, &sum2);
         gb_raw_close(fd);
+        NEED(ok);
         NEED(len1 >= 0 && len1 == len2 && sum1 == sum2);
         files++;
-        step -= 2; /* keep the step number independent of the count */
+        step -= 4; /* keep the step number independent of the count */
     }
-    step += 2;
+    step += 4;
+    NEED(id == -1);
     NEED(files > 40u);
     return 1;
 }
@@ -546,23 +593,53 @@ static int check_files(void)
     return 1;
 }
 
+/* Length and sum of PATH, or -1. */
+static int file_sum(const char *path, unsigned *sum)
+{
+    int fd = gb_raw_open(path);
+    int n;
+
+    if (fd < 0)
+        return -1;
+    n = sum_file(fd, sum);
+    gb_raw_close(fd);
+    return n;
+}
+
+/* Borrows one factory file that the user has neither changed nor
+ * removed, so restore cannot drop the user's own bytes. */
 static int check_restore(void)
 {
-    char first;
+    static const char *const spare[] = {
+        "/motd.txt", "/README.TXT", "/usr/bin/true", "/usr/bin/false", 0
+    };
+    const char *path;
+    unsigned sum1;
+    unsigned sum2;
+    unsigned i;
+    int len;
+    int id;
     int ok;
 
-    NEED(get_file(SPARE) > 1);
-    first = text[0];
-    ok = put_file(SPARE, "~") && file_is(SPARE, "~");
-    if (gb_restore(SPARE))
+    for (i = 0; (path = spare[i]) != 0 && !untouched(path); i++)
+        ;
+    NEED(path != 0);
+    id = gb_raw_resolve(path);
+    len = file_sum(path, &sum1);
+    NEED(len > 1);
+    ok = put_file(path, "~") && file_is(path, "~") &&
+         gb_raw_resolve(path) >= ID_WRITABLE;
+    if (gb_restore(path))
         ok = 0;
     NEED(ok);
-    NEED(get_file(SPARE) > 1 && text[0] == first);
-    ok = gb_unlink(SPARE) == 0 && !exists(SPARE);
-    if (gb_restore(SPARE))
+    NEED(gb_raw_resolve(path) == id && file_sum(path, &sum2) == len &&
+         sum1 == sum2);
+    ok = gb_unlink(path) == 0 && !exists(path);
+    if (gb_restore(path))
         ok = 0;
     NEED(ok);
-    NEED(get_file(SPARE) > 1 && text[0] == first);
+    NEED(gb_raw_resolve(path) == id && file_sum(path, &sum2) == len &&
+         sum1 == sum2);
     return 1;
 }
 
@@ -1400,11 +1477,11 @@ static void guide_desk(void)
            ch == 's' ? "skipped" : 0);
 }
 
-/* The real Paint. The user draws and saves; the saved file decides. */
+/* The real Paint. The user draws and saves; the saved file decides.
+ * The picture is written in DIR, never at a name in /home. */
 static void guide_paint(void)
 {
     static const char name[] = "Paint";
-    static const char picture[] = "/home/hwpaint.gfx";
     const char *note = 0;
     int size;
     int rc;
@@ -1419,23 +1496,31 @@ static void guide_paint(void)
         result(name, ch == 'n' ? FAIL : SKIP, 0, ch == 's' ? "skipped" : 0);
         return;
     }
-    (void)gb_unlink(picture);
-    rc = run("/usr/bin/paint", picture);
-    size = get_file(picture);
-    (void)gb_unlink(picture);
+    if (!take_dir()) {
+        result(name, FAIL, 0, "Cannot use folder");
+        return;
+    }
+    if (exists(PAINTF)) {
+        result(name, FAIL, 0, "file in use");
+        cleanup();
+        return;
+    }
+    rc = run("/usr/bin/paint", PAINTF);
+    size = get_file(PAINTF);
     text[4] = 0;
     if (rc)
         note = rc < 0 ? "not started" : "wrong status";
     else if (size != 68 || strcmp(text, "GBP1") != 0)
         note = "no picture saved";
+    cleanup();
     result(name, note ? FAIL : PASS, 0, note);
 }
 
-/* The real Notes and its menu helper. The saved file decides. */
+/* The real Notes and its menu helper. The saved file decides.
+ * The note is written in DIR, never at a name in /home. */
 static void guide_notes(void)
 {
     static const char name[] = "Notes";
-    static const char file[] = "/home/hwnotes.txt";
     const char *note = 0;
     int size;
     int rc;
@@ -1450,30 +1535,39 @@ static void guide_notes(void)
         result(name, ch == 'n' ? FAIL : SKIP, 0, ch == 's' ? "skipped" : 0);
         return;
     }
-    (void)gb_unlink(file);
-    rc = run("/usr/bin/notes", file);
-    size = get_file(file);
-    (void)gb_unlink(file);
+    if (!take_dir()) {
+        result(name, FAIL, 0, "Cannot use folder");
+        return;
+    }
+    if (exists(NOTESF)) {
+        result(name, FAIL, 0, "file in use");
+        cleanup();
+        return;
+    }
+    rc = run("/usr/bin/notes", NOTESF);
+    size = get_file(NOTESF);
     if (rc)
         note = rc < 0 ? "not started" : rc == 3 ? "not saved" : "wrong status";
     else if (size <= 0)
         note = "no text saved";
+    cleanup();
     result(name, note ? FAIL : PASS, 0, note);
 }
 
 /* The real Files. It starts the preview and Notes, and Notes its menu:
- * with G-Shell and this test every process slot is used. */
+ * with G-Shell and this test every process slot is used. The work file
+ * lives in DIR, so Files is started there and /home is left alone. */
 static void guide_browser(void)
 {
     static const char name[] = "File browser";
-    static const char file[] = "/home/hwfiles.txt";
     const char *note = 0;
     int changed;
     int rc;
 
     drain();
-    say("Press Enter to start Files. Click hwfiles.txt, Open, then Notes. Type a\n"
-        "word, tap Ctrl, click Save, hold Ctrl and press D, then click Close\n");
+    say("Press Enter to start Files. In /home/hwt.d click hwfiles.txt, Open,\n"
+        "then Notes. Type a word, tap Ctrl, click Save, hold Ctrl and press D,\n"
+        "then click Close\n");
     do
         read_key();
     while (ch != GB_KEY_ENTER && ch != 'n' && ch != 's');
@@ -1481,17 +1575,22 @@ static void guide_browser(void)
         result(name, ch == 'n' ? FAIL : SKIP, 0, ch == 's' ? "skipped" : 0);
         return;
     }
-    if (!put_file(file, "old\n")) {
-        result(name, FAIL, 0, "no work file");
+    if (!take_dir()) {
+        result(name, FAIL, 0, "Cannot use folder");
         return;
     }
-    rc = run("/usr/bin/files", "/home");
-    changed = get_file(file) > 0 && strcmp(text, "old\n") != 0;
-    (void)gb_unlink(file);
+    if (exists(FILESF) || !put_file(FILESF, "old\n")) {
+        result(name, FAIL, 0, exists(FILESF) ? "file in use" : "no work file");
+        cleanup();
+        return;
+    }
+    rc = run("/usr/bin/files", DIR);
+    changed = get_file(FILESF) > 0 && strcmp(text, "old\n") != 0;
     if (rc)
         note = rc < 0 ? "not started" : "wrong status";
     else if (!changed)
         note = "no text saved";
+    cleanup();
     result(name, note ? FAIL : PASS, 0, note);
 }
 
@@ -1615,14 +1714,27 @@ int main(int argc, char **argv)
     }
     if (argc > 1 && strcmp(argv[1], "paint") == 0) { /* only Paint */
         guide_paint();
+        cleanup();
         return failed ? 1 : 0;
     }
     if (argc > 1 && strcmp(argv[1], "notes") == 0) { /* only Notes */
         guide_notes();
+        cleanup();
         return failed ? 1 : 0;
     }
     if (argc > 1 && strcmp(argv[1], "files") == 0) { /* only Files */
         guide_browser();
+        cleanup();
+        return failed ? 1 : 0;
+    }
+    if (argc > 1 && strcmp(argv[1], "inventory") == 0) { /* only these two */
+        if (!enter_dir()) {
+            gb_puts("Cannot use folder\n" DIR "\n");
+            return 1;
+        }
+        run_auto("Ramdisk", check_ramdisk);
+        run_auto("Restore", check_restore);
+        cleanup();
         return failed ? 1 : 0;
     }
     /* The checks need every free process slot (Game Boy: "Run bgstop

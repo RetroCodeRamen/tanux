@@ -508,8 +508,8 @@ synthesizes a bounded read-only namespace over the packed files and
 stores a CWD in each process-table slot.
 
 - `/` contains `home`, `usr`, `etc`, `README.TXT`, `MANUAL.TXT` and
-  `motd.txt`, and no programs. `/usr/bin` holds packed programs,
-  reject fixtures and the pager test text `pgwrap.txt`. `/home` and
+  `motd.txt`, and no programs. `/usr/bin` holds packed programs.
+  Test fixtures are packed only into a separate test image ([RAMDISK.md](RAMDISK.md)). `/home` and
   `/usr/local/bin` are empty. `/etc` holds packed `input.conf`,
   `screen.conf` and `store.conf`. The kernel reads `input.conf` for
   the keyboard set, `screen.conf` for canvas-mode scale, and

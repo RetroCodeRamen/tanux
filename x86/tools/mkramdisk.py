@@ -24,6 +24,9 @@ Format (little-endian), documented in x86/docs/RAMDISK.md:
 The output is padded to a 512-byte sector. image_bytes is the unpadded size
 so the kernel can bound the last file. Stage2 uses image_bytes to decide how
 many sectors to load.
+
+--exclude LIST leaves out the names in LIST; --require LIST fails unless
+every name in LIST is packed. LIST has one name per line; # starts a comment.
 """
 from __future__ import annotations
 
@@ -56,7 +59,20 @@ def pack_name(name: str) -> bytes:
     return raw + bytes(16 - len(raw))
 
 
-def collect_files(rootfs: pathlib.Path) -> list[tuple[str, bytes]]:
+def read_list(path) -> set[str]:
+    names: set[str] = set()
+    for line in pathlib.Path(path).read_text("ascii").splitlines():
+        name = line.split("#", 1)[0].strip()
+        if not name:
+            continue
+        if name in names:
+            fail("%s names %s twice" % (path, name))
+        names.add(name)
+    return names
+
+
+def collect_files(rootfs: pathlib.Path, exclude=frozenset(),
+                  require=frozenset()) -> list[tuple[str, bytes]]:
     if not rootfs.is_dir():
         fail("missing rootfs directory: %s" % rootfs)
     files: list[tuple[str, bytes]] = []
@@ -65,7 +81,12 @@ def collect_files(rootfs: pathlib.Path) -> list[tuple[str, bytes]]:
             continue
         if not path.is_file():
             fail("rootfs entry is not a regular file: %s" % path.name)
+        if path.name in exclude:
+            continue
         files.append((path.name, path.read_bytes()))
+    missing = set(require) - {name for name, _ in files}
+    if missing:
+        fail("missing required files: %s" % " ".join(sorted(missing)))
     if not files:
         fail("rootfs is empty")
     if len(files) > MAX_FILES:
@@ -121,15 +142,22 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rootfs", required=True)
     parser.add_argument("--out", required=True)
+    parser.add_argument("--exclude", metavar="LIST")
+    parser.add_argument("--require", metavar="LIST")
     args = parser.parse_args(argv)
 
     rootfs = pathlib.Path(args.rootfs)
     out = pathlib.Path(args.out)
-    image = build_image(collect_files(rootfs))
+    files = collect_files(
+        rootfs,
+        read_list(args.exclude) if args.exclude else frozenset(),
+        read_list(args.require) if args.require else frozenset(),
+    )
+    image = build_image(files)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(image)
     print("mkramdisk: %d files, %d bytes -> %s" % (
-        len(collect_files(rootfs)), len(image), out
+        len(files), len(image), out
     ))
     return 0
 

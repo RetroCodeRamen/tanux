@@ -146,7 +146,7 @@ may record P3f PASS.
   A pipeline cannot run in the background (`Foreground only`).
 - `jobs` / `wait` / `kill` / `proc_kill_gen` follow the Game Boy job
   surface in this `gsh.c`. `proc_kill_gen` reports 143. SIGKILL
-  reports 137. Packed PC-only `jobloop` is the focused looping
+  reports 137. PC-only `jobloop`, in the test image, is the focused looping
   child. The looping child prints `jobloop: live`, then
   `jobloop: tick` while it runs. The focused check is
   `make -C x86 jobs-test`: `kill PID` after `jobloop &`, wait

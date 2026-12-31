@@ -28,7 +28,7 @@ factory directory except `/`, `/home`, `/etc` and `/boot`:
 | `/boot` | read-only; generated file `version`, the same two lines as kernel `version` (C-006b, C-027g) |
 | `/etc` | factory files `input.conf` (`set=keyboard`), `screen.conf` (`scale=3`) and `store.conf` (`mode=fast`) |
 | `/usr` | directories `bin` and `local` |
-| `/usr/bin` | every packed program and reject fixture, plus the pager test text `pgwrap.txt` |
+| `/usr/bin` | every packed program; in the test image also the fixtures ([RAMDISK.md](RAMDISK.md)) |
 | `/usr/local` | directory `bin` |
 | `/usr/local/bin` | empty |
 | `/home` | empty |
@@ -188,8 +188,8 @@ measurement is still required before RESULTS.md may record P3h PASS.
 - `/etc` stays protected in this slice so packed factory configs are not
   lost by a rename that has no factory-directory binding
 - Packed names still at most 15 characters; overlay names at most 11; at most 80 packed files
-- `pgwrap.txt` is a test-only text file packed in `/usr/bin` beside
-  the reject fixtures
+- `pgwrap.txt` is a test-only text file packed in `/usr/bin` of the
+  test image beside the reject fixtures
 - PIT round-robin among loaded programs; one mapped user window
 - Five held identities; one mapped user window
 - QEMU is not ThinkPad validation

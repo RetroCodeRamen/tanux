@@ -286,7 +286,7 @@ Enter pressed while Ctrl or Alt is held gives `GB_A` from `gb_key()` and
 no character (C-042c), so a text program can still use its on-screen
 picker. A program that takes text calls `gb_key()`
 and then `gb_key_char()`: when a character comes back it ignores the
-buttons of that press. Shared `edit` works this way. Packed PC-only `/usr/bin/conprobe` prints the three
+buttons of that press. Shared `edit` works this way. PC-only `/usr/bin/conprobe`, in the test image only, prints the three
 sizes, `bad 400` for an unknown field and a fixed `gbui_text_type`
 run, then `key N` for each typed key until Enter
 (`make -C x86 console-test`). `conprobe grid` starts two children of
@@ -454,20 +454,25 @@ header.
 
 ## P4b writable overlay applications
 
+Test-only fixtures are listed in `x86/tests/fixtures.list` and packed
+only into `build/gbunix-test.img` (C-102, [RAMDISK.md](RAMDISK.md)).
+This includes `fault`, `spawn`, `nest`, `orphan` and `sched`, which
+earlier sections describe as packed. No new call was added for this.
+
 | Ramdisk name | Source | Notes |
 |---|---|---|
 | `edit` | `c_sdk/sdcc/edit.c` | `gb_raw_canwrite`, `gb_replace_if`, `gb_key_char`; typed text and Enter (newline) insert, lone Ctrl saves, Ctrl+D cancels |
 | `copy` | `c_sdk/sdcc/copy.c` | `open` with `O_WRONLY\|O_CREAT` |
 | `filecopy` | `c_sdk/sdcc/filecopy.c` | Uses GBUI dialogs and `gb_raw_create` |
 | `sh` | `c_sdk/sdcc/sh.c` | Script runner; redirects and `A \| B` work |
-| `ovfill` | `x86/user/ovfill.c` | PC helper for the 128-entry bound, the 1 MiB data bound, copy-up launch, and raw seek/truncate/`replace_if` checks; `ovfill disk` leaves a file too big for the floppy |
+| `ovfill` | `x86/user/ovfill.c` | Test image only. PC helper for the 128-entry bound, the 1 MiB data bound, copy-up launch, and raw seek/truncate/`replace_if` checks; `ovfill disk` leaves a file too big for the floppy |
 | `reboot` | `c_sdk/sdcc/reboot.c` | Shared; `GB_REBOOT_CONFIRM` 0; `gb_power`; packed so G-Shell finds `reboot` on PATH |
 | `shutdown` | `c_sdk/sdcc/shutdown.c` | Shared; `gb_power(GB_POWER_OFF)`; packed so G-Shell finds `shutdown` on PATH |
 | `pg` | `c_sdk/sdcc/pg.c` | Shared pager; `pg FILE...` or stdin; `--More--` / `(END)`; Space/Enter/`b`/`q`; `PG_STDIN_MAX` 4096 |
 | `screen` | `x86/user/screen.c` | PC-only display report; native 80×25, canvas-mode sizes, and `/etc/screen.conf` scale |
 | `input` | `x86/user/input.c` | PC-only input report; keyboard set from `/etc/input.conf`, and the temporary button map |
 | `store` | `x86/user/store.c` | PC-only store report; floppy mode from `/etc/store.conf` |
-| `hwtest` | `x86/user/hwtest.c` | PC self-test (C-100b); uses existing calls only. A step that adds a user-visible feature adds a check function there and a `run_auto()` line in `main` (`make -C x86 hwtest-test`). A new work file name also goes into `cleanup()`. `make -C x86 hwtest-dir-test` checks that a taken `/home/hwt.d` is refused |
+| `hwtest` | `x86/user/hwtest.c` | PC self-test (C-100d); uses existing calls only. A step that adds a user-visible feature adds a check function there and a `run_auto()` line in `main` (`make -C x86 hwtest-test`). A new work file name also goes into `cleanup()`. `make -C x86 hwtest-dir-test` checks that a taken `/home/hwt.d` is refused and that `/home/hwpaint.gfx`, `/home/hwnotes.txt` and `/home/hwfiles.txt` survive the matching guided check. `hwtest inventory` runs only `Ramdisk` and `Restore`; its `ID_*` constants repeat the kernel's ID ranges, and `inventory-test` compares them |
 | `grep` | `c_sdk/ports/grep.c` | Literal search; stdin if no FILE |
 | `head` | `c_sdk/ports/head.c` | First N lines; needs `atoi` |
 | `tail` | `c_sdk/ports/tail.c` | Last N lines; FILE required; uses `seek` |
@@ -551,8 +556,8 @@ Up/Down prompt history, `clear` keeping history, Ctrl+C leaving the
 G-Shell prompt, and Ctrl+D closing G-Shell.
 `make -C x86 test` also includes `x86/tests/pager.sh`, which pages
 packed `/MANUAL.TXT` with Space, Enter, `b` and `q`, checks wrap at
-column 80 on the test-only fixture `/usr/bin/pgwrap.txt`
-(`x86/tests/fixtures/pgwrap.txt`), pages two packed files, waits at
+column 80 on the test-only fixture `/usr/bin/pgwrap.txt` of the test
+image (`x86/tests/fixtures/pgwrap.txt`), pages two packed files, waits at
 `(END)` on a short file, prints `Unable to open` for a missing file,
 and pages typed keyboard stdin. After Space then Enter, `b` shows
 the whole first page moved up one line. It compares every row of
@@ -573,8 +578,8 @@ The unchanged `procdemo.c` uses dynamic PIDs; the unchanged legacy
 `proc_root.c` and `proc_peer.c` assume PIDs 1 and 2, incompatible with PC
 PID 1 (kernel). The PC returns -1 for an unresolvable mailbox wait when
 no task can progress; GBC status-125 cancellation is still outstanding.
-Packed names `procdemo`, `proc_root`, `proc_peer`, and PC-only
-`jobloop` ship on the ramdisk. `make -C x86 test` includes
+`procdemo` ships on the ramdisk. `proc_root`, `proc_peer` and PC-only
+`jobloop` are only in the test image. `make -C x86 test` includes
 `x86/tests/jobs.sh`, which starts `jobloop &`, requires the prompt
 to accept `echo` while that child keeps printing `jobloop: tick`,
 lists the job, SIGKILLs it through G-Shell `kill PID`, requires

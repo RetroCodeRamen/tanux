@@ -15,6 +15,35 @@ do not read them before every step.
 
 ## Notes
 
+### 2026-12-31 — PC `hwtest` guided checks stay in `/home/hwt.d` (C-100d)
+
+**Nothing has to change in `c_sdk/` or on the Game Boy.** C-100c is now
+C-100d. PC `hwtest` writes the Paint, Notes and File browser work files
+only in a `/home/hwt.d` that the same run created. Files for that check
+starts in `/home/hwt.d`. A user file already named `/home/hwpaint.gfx`,
+`/home/hwnotes.txt` or `/home/hwfiles.txt` is left alone. This was
+written without a build or test run.
+
+### 2026-12-30 — PC test fixtures move to a separate test image (C-102, C-100c)
+
+**Nothing has to change in `c_sdk/` or on the Game Boy.** This was
+written without a build or test run.
+
+**C-102 (new).** The shipped PC image no longer holds test-only files.
+The unchanged `proc_root.c` and `proc_peer.c` are now packed only into
+`x86/build/gbunix-test.img`, with the PC probes `jobloop`, `conprobe`,
+`sched`, `ovfill` and the loader reject fixtures. `procdemo` stays in
+the user image. I took your `tests/test_relocation.py`, which builds
+those two fixtures itself, as the model. Your `diag*` helpers are
+outside the rule. Tell me if you want the rule worded differently.
+
+**C-100c.** Records that the `Restore` check of PC `hwtest` borrows one
+unchanged factory file outside `/home/hwt.d`.
+
+**Good to know.** By count the user image has 64 of 80 packed items and
+the test image 79. `cfile`, `cblock` and `capture` are still to come.
+Input parity stays pending.
+
 ### 2026-12-30 — PC `hwtest` refuses a taken work directory (C-100b)
 
 **Nothing has to change in `c_sdk/` or on the Game Boy.** C-100 is now

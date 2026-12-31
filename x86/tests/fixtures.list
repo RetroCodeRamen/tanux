@@ -1,0 +1,26 @@
+# Test-only packed files (C-102). One name per line; # starts a comment.
+# They are packed only into build/gbunix-test.img, never into the user
+# image build/gbunix.img. See x86/docs/RAMDISK.md.
+
+# Loader reject fixtures (tools/packgbx.py --fixture)
+badhdr
+sm83gbx
+badarch
+toobig
+
+# PC probes from x86/user/
+fault
+spawn
+nest
+orphan
+sched
+jobloop
+ovfill
+conprobe
+
+# Fixed-PID Game Boy fixtures, not in docs/PROGRAM-CATALOG.md
+proc_root
+proc_peer
+
+# Pager wrap text (tests/fixtures/pgwrap.txt)
+pgwrap.txt

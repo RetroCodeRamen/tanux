@@ -137,7 +137,7 @@ Names are case-sensitive. Overlay create and rename names are at most
 | `/home` | User files; the starting directory; empty after boot |
 | `/etc` | System configuration. This image packs `input.conf`, `screen.conf` and `store.conf` |
 | `/boot` | Read-only. `cat /boot/version` prints the release and the PC milestone |
-| `/usr/bin` | Factory programs, reject fixtures and the pager test text `pgwrap.txt`. `ls /usr/bin` lists them |
+| `/usr/bin` | Factory programs. `ls /usr/bin` lists them. Test programs and test files are not shipped |
 | `/usr/local/bin` | Preferred PATH directory; empty after boot |
 | `/usr`, `/usr/local` | Parent directories of the program folders |
 
@@ -446,11 +446,8 @@ Input on the PC still maps keys onto Game Boy buttons while the
 owner input plan is pending. Esc currently quits `pg` because it is
 still mapped as B. Native PC controls are not qualified yet.
 
-The on-disk manual is 80-column plain text with no tables. The
-pager's long-line wrap check uses a separate test-only file,
-`/usr/bin/pgwrap.txt` (source `x86/tests/fixtures/pgwrap.txt`), so
-the manual holds no test text. `pg /usr/bin/pgwrap.txt` shows one
-line longer than 80 columns split across two rows.
+The on-disk manual is 80-column plain text with no tables. It holds
+no test text.
 
 ## 6. Jobs and GBTop
 
@@ -600,7 +597,7 @@ what this image actually does.
 
 ### Programs in `/usr/bin`
 
-One example each. Diagnostic names are marked.
+One example each.
 
 | Name | Example | What happens |
 |---|---|---|
@@ -617,6 +614,7 @@ One example each. Diagnostic names are marked.
 | `hwtest` | `hwtest paint` | Tests only Paint |
 | `hwtest` | `hwtest notes` | Tests only Notes |
 | `hwtest` | `hwtest files` | Tests only Files, its preview and Notes from it |
+| `hwtest` | `hwtest inventory` | Runs only the `Ramdisk` and `Restore` checks |
 | `desk` | `desk` | The desktop; leave it with System, Exit to shell |
 | `files` | `files [/FOLDER]` | File browser; default `/home`. Exit 0 after Cancel or Close, 2 if it could not start |
 | `fileview` | started by `files` | Its preview; `fileview /FILE` works too. Exit 0 Back, 2 failed, 10 Edit, 13 Paint, 14 Notes |
@@ -625,7 +623,6 @@ One example each. Diagnostic names are marked.
 | `notes` | `notes [FILE]` | Graphical text editor, 200 characters; default `/home/notes.txt`. Exit 0 closed with nothing unsaved, 2 refused, 3 closed discarding changes |
 | `notesmenu` | started by `notes` | Its File menu and `Discard changes?` dialog; not for direct use |
 | `guidemo` | `guidemo` | Example of the standard GBUI window, menu, dialog and prompt; Close or Esc returns |
-| `conprobe` | `conprobe` | Diagnostic. Prints `cols 80`, `rows 25`, `kept 400`, `bad 400` (an unknown size field), `text ....rrr..rr h\|xy` (a fixed text-entry check), then `keys`; then prints `key N` for each typed key (Enter is `key 13`, Backspace `key 8`) and returns after Enter. `conprobe grid` checks both text grids: press Enter at each of its six stops; it ends with `grid ok` |
 | `reboot` | `reboot` | Saves changed files to the floppy and restarts. No `yes` word. `Reboot denied` if saving fails |
 | `shutdown` | `shutdown` | Saves changed files to the floppy, then powers off or shows the safe halt. `Shutdown denied` if saving fails |
 | `chello` | `chello` | Prints `Hello from C!` |
@@ -667,25 +664,14 @@ One example each. Diagnostic names are marked.
 | `filecopy` | `filecopy /motd.txt` | Asks for a destination path, then to confirm in a window |
 | `sh` | `sh /home/s` | Runs a script you saved |
 | `hello` | `hello` | PC loader example. Prints argc and argv |
-| `fault` | `fault` | Diagnostic. Recovers with status 255 |
-| `spawn` | `spawn` | Diagnostic spawn/wait probe |
-| `sched` | `sched` | Diagnostic scheduler probe. Works from G-Shell and the kernel shell |
-| `jobloop` | `jobloop &` | Diagnostic looping job. Prints `jobloop: live`, then `jobloop: tick` while it runs |
-| `jobloop` | `jobloop PID` | Diagnostic SIGKILL helper. Prints `jobloop: killed` |
-| `jobloop` | `jobloop tree` | Diagnostic. Keeps the terminal and waits for a spinning child |
-| `jobloop` | `jobloop probe SIB PID` | Diagnostic. Asks background job SIB to signal PID |
 | `procdemo` | `procdemo` | Relocatable IPC demo. Exchanges bytes 42/43 and collects peer exit 7 |
-| `proc_root` | `proc_root` | Prelinked IPC root. This image's PID 1 is the kernel session, so the Game Boy start check fails |
-| `proc_peer` | `proc_peer` | Prelinked IPC peer. Same PID 1/2 assumption as `proc_root` |
-| `nest` | `nest` | Diagnostic nested-spawn probe |
-| `orphan` | `orphan` | Diagnostic unreaped-child probe |
-| `ovfill` | `ovfill` | Diagnostic overlay-bound helper. Fills RAM files. `ovfill disk` leaves a 512 KiB `/home/big`, too big for the floppy; remove it with `rm` |
-| `badhdr` | `badhdr` | Reject fixture; `Cannot launch` |
-| `sm83gbx` | `sm83gbx` | SM83 image. Loader prints `loader: SM83 GBX rejected` |
-| `badarch` | `badarch` | Reject fixture |
-| `toobig` | `toobig` | Reject fixture |
-| `pgwrap.txt` | `pg /usr/bin/pgwrap.txt` | Pager test text, not a program. Shows one line longer than 80 columns wrapped onto two rows |
 | `topworker` | `topworker &` | Endless job for `jobs` and `gbtop`. End it with `kill PID` |
+
+The test programs and test files that earlier builds kept in `/usr/bin`
+(`fault`, `spawn`, `nest`, `orphan`, `sched`, `jobloop`, `ovfill`,
+`conprobe`, `proc_root`, `proc_peer`, `badhdr`, `sm83gbx`, `badarch`,
+`toobig` and `pgwrap.txt`) are no longer on this disk. Typing one of
+those names gives `Command not found`. Use `hwtest` to test the machine.
 
 ## 10. Self-test: `hwtest`
 
@@ -694,12 +680,15 @@ you. Each check prints `PASS`, `FAIL` or `SKIP`. End background jobs
 first (`jobs`, then `kill PID`); otherwise it prints
 `Stop other jobs first` and exits 1.
 
-`hwtest` creates the work directory `/home/hwt.d` and removes it before
-the key checks. If a file or directory of that name already exists, or
-the directory cannot be created and entered, it prints
-`Cannot use folder` and `/home/hwt.d`, leaves your files alone and exits 1.
-Remove or rename what is there, then run `hwtest` again. A run that was
-stopped early, for example with Ctrl+C, can leave that directory behind.
+`hwtest` creates the work directory `/home/hwt.d` and removes it after
+the automatic checks. The Paint, Notes and File browser checks create
+it again for their own files, then remove it. If a file or directory of
+that name already exists, or the directory cannot be created and entered,
+it prints `Cannot use folder` and `/home/hwt.d`, leaves your files alone
+and exits 1. Remove or rename what is there, then run `hwtest` again. A
+run that was stopped early, for example with Ctrl+C, can leave that
+directory behind. Files you already keep as `/home/hwpaint.gfx`,
+`/home/hwnotes.txt` or `/home/hwfiles.txt` are not opened or removed.
 
 It clears the screen, then runs these checks by itself: `Pager pg`
 (a missing file gives `Unable to open`; 4096 bytes from a pipe are
@@ -707,14 +696,21 @@ accepted, and `cat` must send all of them without an error; 4097 give
 `Out of memory`; `pg` waits for a key; both
 text grids refuse cells outside them; a bad power request is refused),
 `Console size`, `Memory` (including `malloc`, the memory call for
-programs), `Ramdisk` (reads every packed program twice), `Files`,
+programs), `Ramdisk` (reads every packed program twice; every factory
+file in `/usr/bin` that you have not changed must be a PC program; the
+numbers that identify factory files, your files and `/` must not
+clash), `Files`,
 `Restore`, `Directories`, `Child CWD`, `Spawn and wait`,
 `Process table`, `Timer sleep`, `Background job`, `Signals`,
 `Pipes`, `FD limits`, `Text utilities`, `Config files`, `Boot version`,
 `Graphics calls` and `GBUI calls` (window functions). `Graphics calls`
 shows an empty graphics screen for a moment. `Config files` only reads your
-`/etc` files. `Restore` changes and restores `/usr/bin/pgwrap.txt`, so
-your own edit of that file is lost.
+`/etc` files. `Restore` borrows the first of `/motd.txt`, `/README.TXT`,
+`/usr/bin/true` and `/usr/bin/false` that you have neither changed nor
+removed, then changes, removes and restores it. It fails if none of the
+four is left unchanged. If the run is stopped during that moment,
+`restore` followed by the file name brings the file back.
+`hwtest inventory` runs only `Ramdisk` and `Restore`.
 
 Then it asks for keys: Enter, Esc, Backspace, Space, a lone Ctrl tap, a
 lone Alt tap, the four arrows, Ctrl+D, Alt+Enter, Ctrl+C, `Key chords`,
@@ -755,18 +751,24 @@ report.
 
 The next check, `Paint`, starts Paint when you press Enter (`s` skips, `n`
 fails). Press Enter to draw a dot, tap Ctrl, then press Enter to save. It
-passes when Paint saved a picture. It uses its own file and removes it, so
-your `/home/paint.gfx` is safe. `hwtest paint` runs only this check.
+passes when Paint saved a picture. It writes `/home/hwt.d/hwpaint.gfx`
+and removes that directory, so your `/home/paint.gfx` and
+`/home/hwpaint.gfx` stay as they are. `hwtest paint` runs only this check
+and needs `/home/hwt.d` free.
 
 The next check, `Notes`, starts Notes when you press Enter (`s` skips, `n`
 fails). Type a word, tap Ctrl, click Save, then press Ctrl+D. It passes when
-Notes saved some text. It uses its own file and removes it, so your
-`/home/notes.txt` is safe. `hwtest notes` runs only this check.
+Notes saved some text. It writes `/home/hwt.d/hwnotes.txt` and removes
+that directory, so your `/home/notes.txt` and `/home/hwnotes.txt` stay
+as they are. `hwtest notes` runs only this check and needs `/home/hwt.d`
+free.
 
-The last check, `File browser`, starts Files when you press Enter (`s` skips,
-`n` fails). Click `hwfiles.txt`, Open, then Notes. Type a word, tap Ctrl, click
-Save and press Ctrl+D; then click Close in Files. It passes when the file
-changed, and removes the file. `hwtest files` runs only this check.
+The last check, `File browser`, starts Files in `/home/hwt.d` when you
+press Enter (`s` skips, `n` fails). Click `hwfiles.txt`, Open, then Notes.
+Type a word, tap Ctrl, click Save and press Ctrl+D; then click Close in
+Files. It passes when the file changed, and removes `/home/hwt.d`. Your
+`/home/hwfiles.txt` stays as it is. `hwtest files` runs only this check
+and needs `/home/hwt.d` free.
 
 The summary fits one screen and ends with `ALL TESTS PASSED`,
 `DONE; SOME SKIPPED` or `TESTS FAILED`. A failed automatic check names
@@ -789,7 +791,6 @@ at the next start.
   switches among runnable programs
 - Floating-point state is not saved when the PIT switches programs
 - Keyboard and screen access are not limited to the terminal owner yet
-- `proc_root` and `proc_peer` still assume Game Boy PIDs 1 and 2
 - Files cannot start PC programs, and there is no `/proc` for Places, Processes
 - Only `desk`, `files`, the menu of `notes`, `guidemo`, `filecopy` and `hwtest` use the mouse
 - The graphics picture and the mouse have been tested in QEMU only, not on the ThinkPad

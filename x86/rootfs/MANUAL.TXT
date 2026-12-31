@@ -98,9 +98,8 @@ save a file in /home.
   Read-only. cat /boot/version prints the release
   and the PC milestone.
 /usr/bin
-  Factory programs, reject fixtures and the pager
-  test file pgwrap.txt. Programs are listed only
-  here, not at /.
+  Factory programs. Programs are listed only
+  here, not at /. Test programs are not shipped.
 /usr/local/bin
   Preferred PATH folder. Empty after boot.
 /bin and /rom stay Game Boy-only.
@@ -488,6 +487,7 @@ store        store
 hwtest       hwtest
              tests this PC; see section 11
              /home/hwt.d must be free
+             hwtest inventory checks packed files
              hwtest canvas tests only the graphics
              hwtest mouse tests only the pointer
              hwtest gbui tests only the window
@@ -518,13 +518,6 @@ notesmenu    the menu of notes; not for direct use
 guidemo      guidemo
              example window, menu, dialog, prompt;
              Close or Esc returns
-conprobe     conprobe
-             diagnostic; cols 80, rows 25, kept 400,
-             bad 400, text ....rrr..rr h|xy,
-             keys, then key N per typed key;
-             Enter is key 13 and returns.
-             conprobe grid checks both text grids:
-             press Enter at six stops, then grid ok
 reboot       reboot
 shutdown     shutdown
 chello       chello
@@ -590,50 +583,28 @@ filecopy     filecopy /motd.txt
 sh           sh /home/s
 hello        hello
              PC loader example: argc and argv
-fault        fault
-             diagnostic; status 255
-spawn        spawn
-             diagnostic spawn/wait probe
-sched        sched
-             diagnostic scheduler probe
-             works from G-Shell
-jobloop      jobloop &
-             diagnostic looping job
-             prints live, then tick
-             jobloop PID sends SIGKILL
-             jobloop tree waits on a child
-             jobloop probe SIB PID asks SIB
 procdemo     procdemo
              IPC demo; exchanges 42 and 43
-proc_root    proc_root
-             prelinked IPC; needs PID 1
-proc_peer    proc_peer
-             prelinked IPC; needs PID 2
-nest         nest
-             diagnostic nested-spawn probe
-orphan       orphan
-             diagnostic unreaped-child probe
-ovfill       ovfill
-             diagnostic overlay-bound helper
-badhdr       Cannot launch
-sm83gbx      loader: SM83 GBX rejected
-badarch      reject fixture
-toobig       reject fixture
-pgwrap.txt   pager test text, not a program;
-             pg /usr/bin/pgwrap.txt wraps one
-             long line at 80 columns
 topworker    topworker &
              endless job for jobs and gbtop
+
+Test programs and test files of earlier builds, such
+as fault, sched, jobloop and ovfill, are no longer on
+this disk. Their names give Command not found.
 
 11. Self-test: hwtest
 hwtest checks what this build supports. Each check
 prints PASS, FAIL or SKIP. End background jobs first,
 or it prints Stop other jobs first.
 It works in a new folder /home/hwt.d and removes it.
-If that name is taken, or the folder cannot be made,
-it prints Cannot use folder and /home/hwt.d, keeps
-your files and exits 1. Remove or rename it, also when
-an interrupted run left it, and try again.
+Paint, Notes and File browser make that folder again
+for their own files, then remove it. If that name is
+taken, or the folder cannot be made, it prints
+Cannot use folder and /home/hwt.d, keeps your files
+and exits 1. Remove or rename it, also when an
+interrupted run left it, and try again. Files you
+already keep as /home/hwpaint.gfx, /home/hwnotes.txt
+or /home/hwfiles.txt are not opened or removed.
 It clears the screen, then checks by itself: pager
 (missing file, 4096-byte input limit with all input
 sent, waiting for a key, text grid bounds, bad power
@@ -643,6 +614,12 @@ restore, folders, programs, a full process table,
 timer, jobs, signals, pipes, open files, text programs, the
 /etc settings, /boot/version, graphics and window
 calls. The screen shows graphics for a moment.
+Ramdisk also checks that every factory file in
+/usr/bin is a PC program and that file numbers do not
+clash. Restore borrows the first of /motd.txt,
+/README.TXT, /usr/bin/true and /usr/bin/false that
+you have not changed or removed, and puts it back.
+hwtest inventory does only these two.
 Then it asks for keys: Enter, Esc, Backspace, Space,
 Ctrl, Alt, arrows, Ctrl+D, Alt+Enter, Ctrl+C and
 Shift+PageUp.
@@ -675,17 +652,23 @@ it looked right, n if not. s skips it.
 hwtest desk does only this.
 Then Paint: press Enter to start it, Enter to draw a
 dot, tap Ctrl, then Enter to save. It passes when a
-picture was saved. It uses its own file and removes it.
-s skips it, n fails it. hwtest paint does only this.
+picture was saved in /home/hwt.d/hwpaint.gfx, then
+removes that folder. Your /home/paint.gfx and
+/home/hwpaint.gfx stay. s skips it, n fails it.
+hwtest paint does only this; /home/hwt.d must be free.
 Then Notes: press Enter to start it, type a word, tap
-Ctrl, click Save, then press Ctrl+D. It passes when a
-text was saved, in its own file, which it removes.
-s skips it, n fails it. hwtest notes does only this.
-Last, File browser: press Enter to start Files. Click
-hwfiles.txt, Open, then Notes. Type a word, tap Ctrl,
-click Save, press Ctrl+D, then click Close in Files. It
-passes when the file changed, and removes the file.
-s skips it, n fails it. hwtest files does only this.
+Ctrl, click Save, then press Ctrl+D. It passes when
+text was saved in /home/hwt.d/hwnotes.txt, then
+removes that folder. Your /home/notes.txt and
+/home/hwnotes.txt stay. s skips it, n fails it.
+hwtest notes does only this; /home/hwt.d must be free.
+Last, File browser: press Enter to start Files in
+/home/hwt.d. Click hwfiles.txt, Open, then Notes.
+Type a word, tap Ctrl, click Save, press Ctrl+D, then
+click Close in Files. It passes when the file changed,
+and removes /home/hwt.d. Your /home/hwfiles.txt stays.
+s skips it, n fails it. hwtest files does only this;
+/home/hwt.d must be free.
 The summary fits one screen and ends with
 ALL TESTS PASSED, DONE; SOME SKIPPED or TESTS FAILED.
 FAIL lines name the step that failed.
@@ -706,7 +689,6 @@ One mapped user program at a time.
 The PIT switches among runnable programs.
 Floating-point state is not saved on a switch.
 Keys still reach a background reader.
-proc_root and proc_peer still assume PIDs 1 and 2.
 Files cannot start PC programs. There is no /proc.
 Only desk, files, the menu of notes, guidemo, filecopy
 and hwtest use the mouse.

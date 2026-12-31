@@ -740,7 +740,7 @@ The README warning "TanuX is not stable — yet" stays until the owner declares
 | Editor cancel / refuse / save fail | 0 / 2 / 3; `Cancelled.` / — / `Save failed` |
 | Typing past the line limit | extra keys not shown and not submitted |
 
-#### C-100b PC self-test `hwtest`
+#### C-100d PC self-test `hwtest`
 - The PC packs `/usr/bin/hwtest`, so the owner can test each build on the
   real machine. It has the name and the `PASS` / `FAIL` / `SKIP` summary of
   the Game Boy `hwtest`, but its own source, `x86/user/hwtest.c`. This is a
@@ -752,16 +752,24 @@ The README warning "TanuX is not stable — yet" stays until the owner declares
   `ALL TESTS PASSED`, `DONE; SOME SKIPPED` or `TESTS FAILED`, as on the Game
   Boy. Exit status is 1 after any failure and 0 otherwise.
 - The full report goes to `/home/hwtest.log`.
-- The automatic checks work only in a `/home/hwt.d` that the same run
+- The automatic checks, and the guided `Paint`, `Notes` and
+  `File browser` checks, work only in a `/home/hwt.d` that the same run
   created and entered, and remove it afterwards. If the name is taken or
   either step fails, `hwtest` prints `Cannot use folder` and
-  `/home/hwt.d`, leaves existing files alone and exits 1.
+  `/home/hwt.d`, leaves existing files alone and exits 1. Those guided
+  checks write `hwpaint.gfx`, `hwnotes.txt` and `hwfiles.txt` only in
+  that directory. A file the user already holds under `/home` with one
+  of those names stays as it is. `File browser` starts Files in
+  `/home/hwt.d`.
+  The one exception is the `Restore` check: it borrows a factory file
+  that the user has neither changed nor removed, and restores it.
 - Reboot and power off are offered last and are not counted as checks.
 - Every PC step that adds or changes a user-visible feature adds or updates
   its `hwtest` check in the same step (owner rule, 2026-12-23). A `SKIP`
   that a step makes testable becomes a real check in that step.
 
-Check: `x86/tests/hwtest-dir.sh`.
+Check: `x86/tests/hwtest-dir.sh` (taken `/home/hwt.d`, and the three
+`/home` names above).
 
 #### C-101 PC dual-mode terminal map
 Until a PC process calls `gb_console_size`, `term_cell` keeps the Game
@@ -778,6 +786,17 @@ sources can draw at the console size they query. Provisional until
 every shared text app calls `gb_console_size`. No new syscall number.
 
 Check: `conprobe grid` in `x86/tests/console.sh`.
+
+#### C-102 PC test fixtures stay out of the user image
+Files that exist only for the automated PC tests are listed in
+`x86/tests/fixtures.list`. The shipped image does not hold them, and
+every factory file in its `/usr/bin` is a PC program. The tests that
+need them boot a separate test image with the same kernel and the same
+user files. The Game Boy edition likewise builds its test fixtures in
+its tests; its internal `diag*` helpers are not fixtures in this sense.
+Provisional for the Game Boy.
+
+Check: `x86/tests/inventory.sh`.
 
 ### Owner direction
 
@@ -836,7 +855,7 @@ packed names up to 15 characters for PC-internal files; no `/bin` or `/rom`;
 fast floppy mode and `C:\TanuX`; `reboot` without `yes`; power-off methods and
 the safe-to-turn-off message; 400 kept lines and Shift scroll keys; Backspace
 timing at the prompt; Esc not deleting at the prompt; PC-only programs `screen`, `input`, `store`,
-`jobloop` and `conprobe`; PC `hwtest`; packed `/etc/*.conf` files; extra
+`jobloop` and `conprobe` (the last two only in the test image, C-102); PC `hwtest`; packed `/etc/*.conf` files; extra
 compiler warnings kept visible for shared sources; `gb_console_size` 80 x 25
 x 400; dual-mode `term_cell` map until `gb_console_size` (C-101).
 
@@ -865,6 +884,10 @@ OQ-8 G-Shell starts in `/home`; OQ-9 config format; OQ-10 pager names; OQ-11
 
 Newest first. Entries up to 2026-12-24 are in the archive.
 
+- 2026-12-31 (PC hwtest guided files): PC builder. C-100c → C-100d.
+  Paint, Notes and File browser write only in the owned `/home/hwt.d`.
+- 2026-12-30 (PC inventory split): PC builder. New C-102: test fixtures
+  only in a test image. C-100b → C-100c: the `Restore` exception.
 - 2026-12-30 (PC hwtest work directory): PC builder. C-100 → C-100b.
   `hwtest` works only in a directory it created and refuses a taken name.
 - 2026-12-30 (PC shared pg, reboot and shutdown): PC builder. New C-101.

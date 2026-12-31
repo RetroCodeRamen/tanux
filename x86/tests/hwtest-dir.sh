@@ -1,9 +1,12 @@
 #!/bin/sh
 # Focused QEMU regression for the work directory of /usr/bin/hwtest
-# (C-100b). When /home/hwt.d is already a file, or a directory that this
+# (C-100d). When /home/hwt.d is already a file, or a directory that this
 # run did not create, hwtest must refuse with status 1, start no check,
 # write no report and leave every file as it was. The sentinels /home/a
 # and /home/o have the names that the first check writes.
+# With /home/hwt.d absent, files already named /home/hwpaint.gfx,
+# /home/hwnotes.txt or /home/hwfiles.txt must survive the matching
+# guided check. The check writes only in a /home/hwt.d it created.
 # Boots a throwaway copy of the image under x86/build and deletes it.
 # Does not touch physical disks or the network.
 # QEMU is not ThinkPad validation.
@@ -42,7 +45,7 @@ cleanup() {
 trap cleanup EXIT
 
 set +e
-timeout -k 2 120 "$QEMU" \
+timeout -k 2 180 "$QEMU" \
     -machine pc \
     -cpu pentium \
     -m 32 \
@@ -63,6 +66,11 @@ import socket, sys, time
 monitor, serial = sys.argv[1:3]
 PROMPT = "/home> "
 REFUSAL = "Cannot use folder\n/home/hwt.d\n"
+PAINT = "Press Enter to start Paint. In Paint press Enter to draw a dot, tap\nCtrl, then press Enter to save"
+NOTES = "Press Enter to start Notes. In Notes type a word, tap Ctrl, click\nSave, then hold Ctrl and press D"
+BROWSER = ("Press Enter to start Files. In /home/hwt.d click hwfiles.txt, Open,\n"
+           "then Notes. Type a word, tap Ctrl, click Save, hold Ctrl and press D,\n"
+           "then click Close")
 NAMED = {" ": "spc", "/": "slash", ".": "dot", "-": "minus", ">": "shift-dot"}
 
 def serial_text():
@@ -143,6 +151,34 @@ def make(files):
         expect("echo %s > %s" % (content.strip(), path), "")
         expect("/usr/bin/cat " + path, content)
 
+def click(dx, dy):
+    """Move from the last place; counts are half of even canvas pixels."""
+    for _ in range(6):
+        sock.sendall(b"mouse_move %d %d\n" % (dx // 2, dy // 2))
+        time.sleep(0.05)
+    time.sleep(0.2)
+    sock.sendall(b"mouse_button 1\n")
+    time.sleep(0.1)
+    sock.sendall(b"mouse_button 0\n")
+    time.sleep(0.4)
+
+def finish_one(cmd, prompt, work, keep, timeout_run=20.0):
+    """Run one guided check to PASS; keep every sentinel as it was."""
+    start = len(serial_text())
+    for ch in cmd:
+        sendkey(NAMED.get(ch, ch))
+    sendkey("ret")
+    wait_from(start, prompt + "\n", 8.0)
+    sendkey("ret")
+    work()
+    wait_from(start, "PASS  ", timeout_run)
+    wait_from(start, PROMPT, 8.0)
+    expect("status", "0\n")
+    for path, content in keep.items():
+        expect("/usr/bin/cat " + path, content)
+    names = [path.rsplit("/", 1)[1] for path in keep]
+    expect_listing("/home", names)
+
 wait_from(0, "TanuX splash: waiting for key", 8.0)
 sock = connect_monitor(4.0)
 try:
@@ -174,6 +210,57 @@ try:
     refused(outer)
     expect_listing("/home", ["a", "hwt.d/", "o"])
     expect_listing("/home/hwt.d", [])
+    expect("rmdir /home/hwt.d", "")
+
+    # 4. Guided Paint, Notes and Files leave files of the old work names.
+    keep = {
+        "/home/hwpaint.gfx": "keepp\n",
+        "/home/hwnotes.txt": "keepn\n",
+        "/home/hwfiles.txt": "keepf\n",
+    }
+    make(keep)
+    expect_listing("/home", ["a", "hwfiles.txt", "hwnotes.txt",
+                             "hwpaint.gfx", "o"])
+
+    def do_paint():
+        time.sleep(1.5)
+        for key in ("ret", "ctrl", "ret"):
+            sendkey(key)
+            time.sleep(0.4)
+
+    def do_notes():
+        time.sleep(1.5)
+        for key in ("h", "i", "ctrl"):
+            sendkey(key)
+        time.sleep(1.5)
+        for _ in range(3):
+            sock.sendall(b"mouse_move -60 -60\n")
+            time.sleep(0.1)
+        sock.sendall(b"mouse_button 1\n")
+        time.sleep(0.1)
+        sock.sendall(b"mouse_button 0\n")
+        time.sleep(1.5)
+        sendkey("ctrl-d")
+
+    def do_files():
+        time.sleep(1.5)
+        click(-60, -36)  # hwfiles.txt (20, 36) from the centre
+        click(20, 88)    # Open
+        time.sleep(1.5)
+        click(-40, 44)   # Notes
+        time.sleep(1.5)
+        for key in ("h", "i", "ctrl"):
+            sendkey(key)
+        time.sleep(1.5)
+        click(-60, -60)  # Save
+        time.sleep(1.5)
+        sendkey("ctrl-d")
+        time.sleep(1.5)
+        click(60, -68)   # Close
+
+    finish_one("hwtest paint", PAINT, do_paint, {**outer, **keep})
+    finish_one("hwtest notes", NOTES, do_notes, {**outer, **keep})
+    finish_one("hwtest files", BROWSER, do_files, {**outer, **keep})
 finally:
     sock.close()
 print("PASS: hwtest refuses a taken /home/hwt.d and keeps every file")

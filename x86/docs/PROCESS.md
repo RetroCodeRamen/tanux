@@ -223,7 +223,7 @@ test boots the floppy image, runs `run spawn`, and requires:
 Use `send(pid, byte)`, `recv()` and `recv_wait()`; a full inbox never
 overwrites the pending byte. `proc_info(pid, PROC_MAIL)` reports occupancy.
 The PC does not virtualize PIDs for legacy fixtures. `procdemo` is the
-portable test. Packed `sched` checks `proc_info(pid, PROC_EXIT)` for its
+portable test. `sched`, in the test image only, checks `proc_info(pid, PROC_EXIT)` for its
 mailbox child, requires `peer_status()==7` only when it is a session root,
 and requires `-1` when nested under G-Shell. Use `make -C x86 sched-test`
 for QEMU validation of G-Shell `sched` and `procdemo` with prompt recovery,

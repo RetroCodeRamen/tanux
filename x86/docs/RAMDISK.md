@@ -12,8 +12,9 @@ QEMU success is not ThinkPad validation. No physical disk is written.
 The ramdisk has the 640 sectors (320 KiB) from LBA 290, directly after
 the kernel window. `x86/layout.mk` defines this place; the whole floppy
 is described in [BOOT.md](BOOT.md). The place does not depend on the size
-of the kernel binary. `x86/tools/mkramdisk.py` packs every regular file in
-`x86/rootfs/` into `x86/build/ramdisk.img`. `x86/tools/mkimage.py` puts
+of the kernel binary. The build stages files in `x86/build/rootfs/`, and
+`x86/tools/mkramdisk.py` packs them, without the test fixtures, into
+`x86/build/ramdisk.img`. `x86/tools/mkimage.py` puts
 that image in its place and rejects a ramdisk larger than 320 KiB.
 
 Stage1 loads only stage2. Stage2 uses BIOS INT 13h, one sector at a
@@ -96,11 +97,75 @@ Shipped files:
   and `hwtest tests this PC.`; exactly 128 bytes, which is all the boot
   syscall demo prints, so a longer motd is cut off at boot)
 - `x86/rootfs/MANUAL.TXT` (80-column packed PC user manual; no test text)
-- `x86/tests/fixtures/pgwrap.txt`, packed as `pgwrap.txt` and seen at
-  `/usr/bin/pgwrap.txt`: test-only pager wrap fixture (one line longer
-  than 80 columns)
+- `x86/rootfs/input.conf`, `screen.conf` and `store.conf`, the generated
+  `version`, and the programs of `/usr/bin`
+
+## User image and test image
+
+Design checkpoint of 2026-12-26 (C-102). Test-only fixtures are listed in
+`x86/tests/fixtures.list` and are kept out of the user inventory:
+
+| Image | Ramdisk | Contents | Built by |
+|---|---|---|---|
+| `build/gbunix.img` | `build/ramdisk.img` | User inventory only | `make -C x86` |
+| `build/gbunix-test.img` | `build/ramdisk-test.img` | The same files plus every fixture | `make -C x86 test-image` |
+
+Both images have the same boot code, splash and kernel. The test image is
+for the automated tests and is never shipped.
+
+| Fixtures | Used by |
+|---|---|
+| `badhdr`, `sm83gbx`, `badarch`, `toobig` (loader rejects) | `loader.sh` |
+| `fault` (status 255) | `loader.sh`, `spawn.sh` |
+| `spawn`, `nest`, `orphan` | `spawn.sh` |
+| `sched`, `proc_root`, `proc_peer` | `sched.sh` |
+| `jobloop` (`jobloop &`, `jobloop PID`, `tree`, `probe SIB PID`) | `jobs.sh` |
+| `ovfill` (`ovfill disk` leaves a 512 KiB `/home/big`) | `writefs.sh`, `persist.sh` |
+| `conprobe`, `conprobe grid` | `console.sh` |
+| `pgwrap.txt` (`x86/tests/fixtures/pgwrap.txt`) | `pager.sh` |
+
+`textapps.sh` and `scrollback.sh` also boot the test image, because they
+expect its exact `/usr/bin` listing. All other tests boot the user image.
+A new fixture goes into `fixtures.list`, and the test that uses it boots
+`gbunix-test.img` from a target that depends on `test-image`.
+
+### Inventory and file IDs
+
+Counted from the packing list in `x86/Makefile`. This count was made by
+reading; no build ran when it was written.
+
+| | User image | Test image |
+|---|---|---|
+| Packed items (cap 80) | 64 | 79 |
+| In `/usr/bin` | 57 | 72 |
+| Free items | 16 | 1 |
+| Packed IDs used | 32–95 | 32–110 |
+
+| ID range | Use |
+|---|---|
+| 1–7 | Fixed directories (`kernel/ns.c`) |
+| 32–111 | Packed files, `32 + index`, up to the 80-file cap |
+| 112–239 | Writable layer, 128 entries (`kernel/overlay.h`) |
+| 255 | Root directory |
+
+The ranges do not overlap, also at the cap. `kernel/ns.c` refuses to
+compile otherwise.
+
+Packed bytes need a build. `make -C x86 inventory-test` measures both
+images and prints `MEASURE:` lines with items, bytes and IDs, and writes
+the size of every file to `build/INVENTORY.json`. The last recorded
+measurement is older: 75 files, 205,312 bytes (2026-12-25). The cap is
+320 KiB (327,680 bytes).
+
+The test image has one free item. Before more than one program is added,
+the tests that expect its exact listing must be updated, and the test
+image must leave out some user programs or the ID layout must grow.
 
 ## Checks
+
+`make -C x86 inventory-test` (`x86/tests/inventory.sh`) measures both
+images, checks the ID ranges and the split, then boots the user image and
+compares `ls -l /usr/bin` with the measured list.
 
 `make -C x86 test` includes `x86/tests/ramdisk.sh`. That focused QEMU
 test boots the normal image, requires `ls` names and `cat` contents,
@@ -112,6 +177,9 @@ Independent coordinator measurement is still required before RESULTS.md
 may record P3a PASS.
 
 ## Limitations
+
+The history below predates the split: fixtures it calls packed are now
+only in the test image.
 
 - Read-only packed files; no directories, paths, create, write, or unlink
 - Names are at most 15 characters; at most 80 files; image at most 320 KiB
@@ -183,6 +251,9 @@ may record P3a PASS.
 - Jobs slice packs unchanged `procdemo`, `proc_root` and `proc_peer`,
   plus PC-only `jobloop`. A recount of the ramdisk list is 79 packed
   names, so one name stays free
+- Inventory slice moves 15 test fixtures to the test image (64 packed
+  names in the user image, 79 in the test image). The TRD1 cap stays
+  80 names and 320 KiB
 - Conventional load occupies `0x00040000` and assumes the kernel image,
   BSS, and stack stay below that address. The 400-line VGA scrollback
   ring lives at `0x00090000`, after the maximum ramdisk extent

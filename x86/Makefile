@@ -197,7 +197,7 @@ QEMU_SNAPSHOT := $(BUILD)/qemu-snapshot
 override QEMU := $(QEMU_SNAPSHOT)
 export QEMU QEMU_REAL
 
-.PHONY: layout-test persist-test all image kernel boot stage2 splash ramdisk user sdk check-toolchain test smoke memory userprobe userreturn userctx userident userfd ramdisk-test syscall-test loader-test sdkapps-test spawn-test gsh-test splash-test dirs-test textapps-test writefs-test power-test scrollback-test pager-test manual-test sched-test jobs-test pipes-test keys-test cli-test etc-test display-test input-test store-test console-test palette-test canvas-test mouse-test gbui-test desk-test files-test paint-test abi-test hwtest-test hwtest-dir-test clean
+.PHONY: test-image inventory-test layout-test persist-test all image kernel boot stage2 splash ramdisk user sdk check-toolchain test smoke memory userprobe userreturn userctx userident userfd ramdisk-test syscall-test loader-test sdkapps-test spawn-test gsh-test splash-test dirs-test textapps-test writefs-test power-test scrollback-test pager-test manual-test sched-test jobs-test pipes-test keys-test cli-test etc-test display-test input-test store-test console-test palette-test canvas-test mouse-test gbui-test desk-test files-test paint-test abi-test hwtest-test hwtest-dir-test clean
 
 all: image
 
@@ -966,7 +966,11 @@ $(BUILD)/desk.o: CSDK_CLI_CFLAGS += -I$(SHARED_INC)
 $(BUILD)/desk.o: $(SDK_INC)/gfx.h $(SDK_INC)/input.h $(SDK_INC)/gbunix.h \
 	$(SDK_INC)/process.h $(SHARED_INC)/mouse.h $(SHARED_INC)/desk_art.h
 
-$(BUILD)/ramdisk.img: $(ROOT)/tools/mkramdisk.py $(ROOT)/tools/packgbx.py \
+# build/rootfs stages every packed file. The names in FIXTURES go only into
+# the test image (C-102); the user image leaves them out.
+FIXTURES := $(ROOT)/tests/fixtures.list
+
+$(BUILD)/ramdisk.img: $(ROOT)/tools/mkramdisk.py $(ROOT)/tools/packgbx.py $(FIXTURES) \
 		$(ROOT)/rootfs/README.TXT $(ROOT)/rootfs/motd.txt \
 		$(ROOT)/rootfs/MANUAL.TXT $(ROOT)/rootfs/input.conf \
 		$(ROOT)/rootfs/screen.conf $(ROOT)/rootfs/store.conf \
@@ -993,13 +997,13 @@ $(BUILD)/ramdisk.img: $(ROOT)/tools/mkramdisk.py $(ROOT)/tools/packgbx.py \
 		$(ROOT)/rootfs/screen.conf $(ROOT)/rootfs/store.conf $(BUILD)/rootfs/
 	# /boot/version (C-027g): the two lines of the kernel shell's version.
 	printf 'TanuX %s\nPC %s experimental\n' '$(TANUX_VERSION)' '$(TANUX_MILESTONE)' > $(BUILD)/rootfs/version
-	# Test-only pager wrap text; ns places non-factory names at /usr/bin.
+	# Test-only pager wrap text and reject fixtures, staged for the test image.
 	cp $(ROOT)/tests/fixtures/pgwrap.txt $(BUILD)/rootfs/pgwrap.txt
 	python3 $(ROOT)/tools/packgbx.py --fixture badhdr --out $(BUILD)/rootfs/badhdr
 	python3 $(ROOT)/tools/packgbx.py --fixture sm83gbx --out $(BUILD)/rootfs/sm83gbx
 	python3 $(ROOT)/tools/packgbx.py --fixture badarch --out $(BUILD)/rootfs/badarch
 	python3 $(ROOT)/tools/packgbx.py --fixture toobig --out $(BUILD)/rootfs/toobig
-	python3 $(ROOT)/tools/mkramdisk.py --rootfs $(BUILD)/rootfs --out $@
+	python3 $(ROOT)/tools/mkramdisk.py --rootfs $(BUILD)/rootfs --exclude $(FIXTURES) --out $@
 	@python3 -c "import pathlib; n=pathlib.Path('$@').stat().st_size; assert 0<n<=$(RAMDISK_MAX_BYTES), f'ramdisk {n} exceeds $(RAMDISK_MAX_BYTES) bytes'; assert n%512==0, 'ramdisk is not sector-aligned'"
 
 image: check-toolchain $(QEMU_SNAPSHOT) $(BUILD)/gbunix.img
@@ -1009,6 +1013,15 @@ $(BUILD)/gbunix.img: $(MKIMAGE) $(BUILD)/layout.sh $(BUILD)/boot.bin $(BUILD)/st
 	python3 $(MKIMAGE) image $(BUILD)/layout.sh $(BUILD) $@
 	@python3 -c "import hashlib,json,pathlib; b=pathlib.Path('$(BUILD)/gbunix.img').read_bytes(); pathlib.Path('$(BUILD)/IMAGE-MANIFEST.json').write_text(json.dumps({'version':'$(TANUX_VERSION)','milestone':'$(TANUX_MILESTONE)','image':'gbunix.img','bytes':len(b),'sha256':hashlib.sha256(b).hexdigest()},indent=2)+'\\n')"
 	@echo "built $(BUILD)/gbunix.img"
+
+# Test image: the same system plus the fixtures. Never shipped.
+$(BUILD)/ramdisk-test.img: $(BUILD)/ramdisk.img $(FIXTURES)
+	python3 $(ROOT)/tools/mkramdisk.py --rootfs $(BUILD)/rootfs --require $(FIXTURES) --out $@
+
+$(BUILD)/gbunix-test.img: $(BUILD)/gbunix.img $(BUILD)/ramdisk-test.img
+	python3 $(MKIMAGE) image $(BUILD)/layout.sh $(BUILD) $@ $(BUILD)/ramdisk-test.img
+
+test-image: image $(BUILD)/gbunix-test.img
 
 boot: $(BUILD)/boot.bin
 stage2: $(BUILD)/stage2.bin
@@ -1045,13 +1058,13 @@ ramdisk-test: image
 syscall-test: image
 	sh $(ROOT)/tests/syscall.sh
 
-loader-test: image
+loader-test: test-image
 	sh $(ROOT)/tests/loader.sh
 
 sdkapps-test: image
 	sh $(ROOT)/tests/sdkapps.sh
 
-spawn-test: image
+spawn-test: test-image
 	sh $(ROOT)/tests/spawn.sh
 
 gsh-test: image
@@ -1063,28 +1076,28 @@ splash-test: image
 dirs-test: image
 	sh $(ROOT)/tests/dirs.sh
 
-textapps-test: image
+textapps-test: test-image
 	sh $(ROOT)/tests/textapps.sh
 
-writefs-test: image
+writefs-test: test-image
 	sh $(ROOT)/tests/writefs.sh
 
 power-test: image
 	sh $(ROOT)/tests/power.sh
 
-scrollback-test: image
+scrollback-test: test-image
 	sh $(ROOT)/tests/scrollback.sh
 
-pager-test: image
+pager-test: test-image
 	sh $(ROOT)/tests/pager.sh
 
 manual-test: image
 	sh $(ROOT)/tests/manual.sh
 
-sched-test: image
+sched-test: test-image
 	sh $(ROOT)/tests/sched.sh
 
-jobs-test: image
+jobs-test: test-image
 	sh $(ROOT)/tests/jobs.sh
 
 pipes-test: image
@@ -1111,10 +1124,10 @@ store-test: image
 layout-test: image
 	sh $(ROOT)/tests/layout.sh
 
-persist-test: image
+persist-test: test-image
 	sh $(ROOT)/tests/persist.sh
 
-console-test: image
+console-test: test-image
 	sh $(ROOT)/tests/console.sh
 
 palette-test: image
@@ -1147,7 +1160,10 @@ hwtest-test: image
 hwtest-dir-test: image
 	sh $(ROOT)/tests/hwtest-dir.sh
 
-test: layout-test files-test paint-test persist-test desk-test gbui-test mouse-test smoke memory userprobe userreturn userctx userident userfd ramdisk-test syscall-test loader-test sdkapps-test spawn-test gsh-test splash-test dirs-test textapps-test writefs-test power-test scrollback-test pager-test manual-test sched-test jobs-test pipes-test keys-test cli-test etc-test display-test input-test store-test console-test palette-test canvas-test abi-test hwtest-dir-test hwtest-test
+inventory-test: test-image
+	sh $(ROOT)/tests/inventory.sh
+
+test: layout-test inventory-test files-test paint-test persist-test desk-test gbui-test mouse-test smoke memory userprobe userreturn userctx userident userfd ramdisk-test syscall-test loader-test sdkapps-test spawn-test gsh-test splash-test dirs-test textapps-test writefs-test power-test scrollback-test pager-test manual-test sched-test jobs-test pipes-test keys-test cli-test etc-test display-test input-test store-test console-test palette-test canvas-test abi-test hwtest-dir-test hwtest-test
 
 clean:
 	rm -rf $(BUILD)

@@ -3,8 +3,9 @@
 
   mkimage.py kernel LAYOUT KERNEL.BIN < `readelf -sW kernel.elf`
       Print the free bytes for kernel code. Fail below MIN_FREE.
-  mkimage.py image LAYOUT BUILD_DIR OUT
+  mkimage.py image LAYOUT BUILD_DIR OUT [RAMDISK]
       Fail if areas overlap or a part does not fit, else write OUT.
+      RAMDISK, when given, takes the place of BUILD_DIR/ramdisk.img.
 
 LAYOUT is build/layout.sh, made from x86/layout.mk.
 """
@@ -92,7 +93,7 @@ def layout_check(lay):
             sys.exit("layout: the save area is not on whole cylinders")
 
 
-def build_image(lay, build, out):
+def build_image(lay, build, out, ramdisk=None):
     layout_check(lay)
     image = bytearray(lay["DISK_SECTORS"] * SEC)
     image[:SEC] = (build / "boot.bin").read_bytes()
@@ -100,7 +101,8 @@ def build_image(lay, build, out):
         sys.exit("layout: not a bootable 1,474,560-byte image")
     read = 1
     for name, place in PARTS:
-        data = (build / name).read_bytes()
+        part = ramdisk if ramdisk and place == "RAMDISK" else build / name
+        data = part.read_bytes()
         at = lay[place + "_LBA"] * SEC
         if not 0 < len(data) <= lay[place + "_SECTORS"] * SEC:
             sys.exit("layout: %s has %d B, its place %d B"
@@ -122,6 +124,9 @@ def main():
     elif len(sys.argv) == 5 and sys.argv[1] == "image":
         build_image(read_layout(sys.argv[2]), pathlib.Path(sys.argv[3]),
                     pathlib.Path(sys.argv[4]))
+    elif len(sys.argv) == 6 and sys.argv[1] == "image":
+        build_image(read_layout(sys.argv[2]), pathlib.Path(sys.argv[3]),
+                    pathlib.Path(sys.argv[4]), pathlib.Path(sys.argv[5]))
     else:
         sys.exit(__doc__)
 

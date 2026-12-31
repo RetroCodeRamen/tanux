@@ -190,8 +190,8 @@ a diagnostic for Game Boy hardware. **Remaining** means still to do.
 | `paint.c` | `paint` | Running |
 | `pg.c` | `pg` | **Remaining**: the PC still has its own `pg` |
 | `procdemo.c` | `procdemo` | **Remaining**: packed, but the PC has no mailbox calls yet |
-| `proc_peer.c` | `proc_peer` | **Remaining**: packed, but expects the Game Boy PIDs |
-| `proc_root.c` | `proc_root` | **Remaining**: packed, but expects to be PID 1 |
+| `proc_peer.c` | `proc_peer` | **Remaining**: test fixture, only in the test image; expects the Game Boy PIDs |
+| `proc_root.c` | `proc_root` | **Remaining**: test fixture, only in the test image; expects to be PID 1 |
 | `pwd.c` | `pwd` | Running |
 | `reboot.c` | `reboot` | **Remaining**: the PC still has its own `reboot` |
 | `recovery.c` | `recovery` | **Remaining** |
@@ -246,7 +246,9 @@ make -C x86 textapps-test
 make -C x86 writefs-test
 ```
 
-The image is `x86/build/gbunix.img`. The build uses installed `as`/`ld`/
+The image is `x86/build/gbunix.img`. `make -C x86 test-image` also builds
+`x86/build/gbunix-test.img`, which adds the test fixtures and is not
+shipped. `make -C x86 inventory-test` measures both. The build uses installed `as`/`ld`/
 `objcopy` and a freestanding i386 C compiler: `gcc -m32` when that works,
 otherwise already-installed `clang` targeting `i386-unknown-none-elf`.
 No packages are installed by the build. Keep the 32 MiB usable workstation

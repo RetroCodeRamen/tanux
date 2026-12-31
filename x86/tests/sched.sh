@@ -17,7 +17,7 @@ ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 # C-027f P4: kernel `version` line 2 comes from x86/MILESTONE.
 PC_VERSION_LINE="PC $(cat "$ROOT/MILESTONE") experimental"; export PC_VERSION_LINE
 BUILD="$ROOT/build"
-IMG="$BUILD/gbunix.img"
+IMG="$BUILD/gbunix-test.img"
 SERIAL="$BUILD/sched-serial.log"
 QEMU_LOG="$BUILD/sched-qemu.log"
 MONITOR="$BUILD/sched.mon"

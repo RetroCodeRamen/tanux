@@ -134,8 +134,8 @@ Starting CWD (C-009c, no new call): the kernel sets G-Shell's CWD to
 `run` children keep `/`; a spawned child copies its parent's CWD.
 `console_list` (18) and `dir_next` (38) of `/` return only `home/`,
 `usr/`, `etc/`, the factory files `MANUAL.TXT`, `README.TXT` and
-`motd.txt`, and overlay children of `/`. Packed programs and fixtures
-are listed only under `/usr/bin` (C-006b), matching GBC
+`motd.txt`, and overlay children of `/`. Packed programs, and in the test
+image the fixtures, are listed only under `/usr/bin` (C-006b), matching GBC
 `console_list` over GBUFS. Earlier PC builds also printed every
 packed program from `console_list("/")`; that retained-test
 behaviour is gone.
@@ -764,7 +764,8 @@ held child; descendants see that user root, so `peer_status()` is `-1`
 while G-Shell is live. A session-root caller (parent PID 1) can observe
 the held peer's exit 7. Inspect other children with `proc_info(pid, PROC_EXIT)`.
 It does not translate PIDs.
-`proc_root` and `proc_peer` are fixed-PID GBC test fixtures and still need a
+`proc_root` and `proc_peer` are fixed-PID GBC test fixtures, packed only in
+the test image, and still need a
 shared fixture adaptation. `procdemo` uses actual parent/child identities.
 This mailbox slice did not deliver Ctrl+C. The later SIGINT slice tracks
 the terminal owner for spawn_fg and stream_bind, delivers Ctrl+C as

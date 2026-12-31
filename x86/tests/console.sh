@@ -24,7 +24,7 @@ set -eu
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 PC_VERSION_LINE="PC $(cat "$ROOT/MILESTONE") experimental"; export PC_VERSION_LINE
 BUILD="$ROOT/build"
-IMG="$BUILD/gbunix.img"
+IMG="$BUILD/gbunix-test.img"
 SERIAL="$BUILD/console-serial.log"
 QEMU_LOG="$BUILD/console-qemu.log"
 MONITOR="$BUILD/console.mon"
