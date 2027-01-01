@@ -16,6 +16,8 @@ class InputCPU(CPU):
    self.buttons=self.keys.pop(0)
   super().step()
 s=bytearray((P/'dist'/('gbunix-'+_TV+'-demo.sav')).read_bytes())
+# streamdemo is not in the ROM (C-057): install the built GBX in /usr/bin.
+s=import_file(s,'streamdemo',(P/'apps/streamdemo').read_bytes(),117)
 c=CPU(s).boot()
 for cmd,expected in [('streamdemo','FILE I/O OK'),('basename /home/foo.txt .txt','foo'),('basename /foo/bar/','bar'),('basename /','/'),('dirname /home/foo.txt','/home'),('dirname a','.'),('dirname /foo','/'),('dirname a/b///','a'),('dirname /','/')]:
  got=c.command(cmd); assert got==expected,(cmd,got,expected)

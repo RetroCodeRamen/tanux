@@ -9,6 +9,8 @@ from c_sdk.cc import compile_file
 from c_sdk.ihx2gbx import convert
 P=Path(__file__).resolve().parent.parent
 s=bytearray((P/'dist'/('gbunix-'+_TV+'-demo.sav')).read_bytes())
+# fmtdemo is not in the ROM (C-057): install the built GBX in /usr/bin.
+s=import_file(s,'fmtdemo',(P/'apps/fmtdemo').read_bytes(),117)
 c=CPU(s).boot();assert c.command('fmtdemo')=='Value:-3276\n65535 beef BEEF % !'
 with TemporaryDirectory() as t:
  p=Path(t)/'fmt.c'

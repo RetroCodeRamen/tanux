@@ -40,6 +40,25 @@ python -m tools.save_tool check new.sav
 
 Back up existing SRAM and close the emulator before installing a save. Boot with the new save and run myhello. Use --argv for main(int argc,char **argv). Arguments are split on spaces; shell command input is limited to 37 characters. No general quote parsing yet. The --argv startup and sdcc/shell_args.h obtain the launch name and raw argument text only through gb_startup_arg(which,buf) (gbunix.h, jump slot 312F). It copies a stable per-process value into a static 38-byte arena buffer, and the value does not change when the process yields or spawns. No SDK startup code reads kernel WRAM, PIDs or banks. Call gb_startup_arg directly from a non-argv program with your own static buffer (not a stack local; SDCC locals live in CF00–CFFF and are rejected).
 
+### Examples that are not in the ROM
+
+The build commands above write 69 programs to `apps/`. `build.py` packs 56 of them. The other 13 are SDK examples, named in `EXTRAS` in `kernel/rompack.py` (contract C-057). Install one like any program of your own:
+
+```sh
+python -m tools.save_tool import old.sav apps/sdfmt sdfmt new.sav --local-bin
+```
+
+| Example | Source | Shows |
+|---|---|---|
+| `sddata`, `termdemo` | `sdcc/initialized.c`, `sdcc/termdemo.c` | Initialized data; full-screen terminal |
+| `sdstream`, `sdfmt` | `sdcc/streamtest.c`, `sdcc/formattest.c` | SDCC streams; formatting |
+| `cfile`, `cblock` | `examples/` | File and block I/O, host C |
+| `streamdemo`, `fmtdemo` | `examples/` | Streams; formatting, host C |
+| `cbank` | `banked_examples/` | A program of three segments (GBX6) |
+| `allocdemo`, `bankdemo`, `bigdemo`, `filedemo` | `app_sdk.py` | Assembly examples: allocator, banked workspace, large image, file |
+
+To add a program to the ROM, give it a rank in `plan` in `kernel/rompack.py`. The ROM takes at most 69 programs; the [catalog](../docs/PROGRAM-CATALOG.md#room-for-new-programs) shows how many places are free.
+
 ## Executable profiles and resource rules
 
 GBX5 images, system-call ABI 6 (development; header byte 14 = 6, stamped by the SDK packers): ordinary native flag 0, compact SDCC flag 1, prelinked pair flag 2, cooperative group leader flag 3. SDCC uses --sdcccall 0 and a compact relocatable image in a bank-local extent in D000–DFFF, with no general heap. Keep large buffers static, and reserve headroom in the 256-byte active stack for kernel calls and interrupts. Size path buffers `GB_PATH_MAX+1` and take other user-visible limits from the SDK header, never a literal 37, 38 or 160: see [shared limits](../docs/contract/SHARED-LIMITS.md) (contract C-044, C-056). For leaders use process_sdk.pack_leader; see ABI and tests for examples. No MMU or isolation from kernel memory.

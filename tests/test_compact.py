@@ -18,12 +18,16 @@ import struct
 from c_sdk.cc import compile_file
 from c_sdk.app_sdk import pack_banked
 previous=(P/'dist/gbunix-0.6.5.9.gbc').read_bytes()
-# The current archive holds 69 programs: notes and notesmenu (0.7.5) are
-# appended after guidemo, the shared pager pg (C-054) after notesmenu, and
-# reboot and shutdown (C-055) after pg, so every earlier factory ID stays put.
+# The current archive holds every GBX in apps/ except the EXTRAS (C-057). The
+# archives of 0.6.5.8.2.6 (49 programs) and 0.6.5.9 (55) are fixtures.
+from kernel.rompack import EXTRAS
+from tools.memory_inventory import check_names,gbx_names
+extras={n.encode() for n in EXTRAS}
+expected={n.encode() for n in gbx_names(P/'apps')}-extras
+COUNT=len(expected)
 def factory(image):
-    assert image[0x8000:0x8008]==b'RFS1'+struct.pack('<HH',49 if image is old else 69 if image is rom else 55,20)
-    for i in range(49 if image is old else 69 if image is rom else 55):
+    assert image[0x8000:0x8008]==b'RFS1'+struct.pack('<HH',49 if image is old else COUNT if image is rom else 55,20)
+    for i in range(49 if image is old else COUNT if image is rom else 55):
         name,offset,size,_=struct.unpack_from('<12sIHH',image,0x8008+i*20)
         yield name.rstrip(b'\0'),image[offset:offset+size]
 for (name,data),(original,payload) in zip(factory(previous),factory(old)):
@@ -34,9 +38,17 @@ for (name,data),(original,payload) in zip(factory(previous),factory(old)):
 # reproduce the current host-compiler executables from source.
 from c_sdk import gbx
 sources={p.stem.encode():p for d in ('examples','ports') for p in (P/'c_sdk'/d).glob('*.c')}
-for (name,data),(original,payload) in zip(list(factory(rom))[:55],factory(previous),strict=True):
-    assert name==original
-    assert data==(P/'apps'/name.decode()).read_bytes()
+packed=dict(factory(rom))
+check_names({n.decode() for n in expected},ROM=[n.decode() for n,_ in factory(rom)])
+# The 55 programs of 0.6.5.9 and the 14 added up to 0.7.4.2 keep their order.
+# Programs added later may stand anywhere.
+historical=[n for n,_ in factory(previous)]+[b'desk',b'paint',b'recovery',b'install',b'files',b'fileview',b'fileops',b'filecopy',b'guidemo',b'notes',b'notesmenu',b'pg',b'reboot',b'shutdown']
+assert len(set(historical))==69
+assert [n for n in packed if n in historical]==[n for n in historical if n not in extras]
+# The extras must still rebuild from source: take their bytes from apps/.
+for name,_ in factory(previous):
+    data=(P/'apps'/name.decode()).read_bytes()
+    assert name in extras or packed[name]==data
     if name in (b'cbank',b'fardemo'):
         from c_sdk import segmented
         segmented.parse(data)
@@ -49,7 +61,6 @@ for (name,data),(original,payload) in zip(list(factory(rom))[:55],factory(previo
     else:gbx.parse(data)
     if name in sources:
         assert data==compile_file(sources[name])
-assert [n for n,_ in list(factory(rom))[55:]]==[b'desk',b'paint',b'recovery',b'install',b'files',b'fileview',b'fileops',b'filecopy',b'guidemo',b'notes',b'notesmenu',b'pg',b'reboot',b'shutdown']
 font=json.loads((P/'dist/ROM-MANIFEST.json').read_text())['font_offset']
 assert rom[font:font+1024]==old[0x24000:0x24400]
 from kernel.splash_art import BLOB
@@ -94,10 +105,11 @@ for i,rec in enumerate(ROMRECS):
     assert invoke('legacy_text',ident)==ptr+2
     invoke('basecheck',ident)
     assert c.r[7]==sum(data)&255
-for ident in [0,N-1,*range(N+64,N+64+64)]:
+# Writable records and every program: name at 62. The 9 /rom aliases follow: 14.
+for ident in [0,N-1,*range(N+64,N+64+COUNT+9)]:
     c.setpair(0,0x59cc)
     invoke('record',ident)
-    assert c.pair(1)==62 and c.pair(0)==0x59cc
+    assert c.pair(1)==(62 if ident<N+64+COUNT else 14) and c.pair(0)==0x59cc,ident
 
 for address,value in [(0x400c,b'\x00\x80'),(0x400c,b'\x00\x40'),(0x4405,b'x'*48)]:
     damaged=bytearray(rom)

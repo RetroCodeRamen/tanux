@@ -12,14 +12,29 @@ SERVICE_BANK=15
 SERVICE_OFFSET=SERVICE_BANK*16384
 SERVICE_CAPACITY=16384
 
+# Demonstrations and SDK examples (contract C-057). They are built into apps/
+# like every other program, but they are not in the ROM and take no factory ID.
+EXTRAS=frozenset(('allocdemo','bankdemo','bigdemo','cbank','cblock','cfile','filedemo','fmtdemo','sddata','sdfmt','sdstream','streamdemo','termdemo'))
+# File IDs are one byte (kernel/build.py): 112 writable records, 64 ROM nodes,
+# the factory programs, then 9 /rom aliases, all below ROOT (255).
+FACTORY_MAX=255-1-112-64-9
+
+def layout_stamp(nodes,programs):
+    """Nonzero 16-bit value for the immutable IDs of a ROM (docs/GBUFS.md).
+    A save refers to ROM nodes and programs by ID, so it is valid only for the
+    names, order and parents it was made with. nodes: (name,parent,kind) rows.
+    tools/save_tool.py computes the same value from the ROM image."""
+    data=b''.join(n.encode().ljust(12,b'\0')+bytes((parent,kind)) for n,parent,kind in nodes)
+    data+=b''.join(n.encode().ljust(12,b'\0') for n in programs)
+    return int.from_bytes(hashlib.sha256(data).digest()[:2],'little')%65535+1
+
 def plan(directory):
     apps=[]
-    # Append new programs after the historical 49 to keep factory IDs stable.
-    # notes and notesmenu (0.7.5 graphical editor) follow guidemo for the same reason,
-    # and the shared pager pg (C-054) follows notesmenu, then reboot and shutdown (C-055).
+    # New programs go at the end, by rank. Factory IDs may change in any build
+    # before 1.0; they did when the EXTRAS left the ROM.
     extra={'cat','echo','ls','pwd','sh','sort'}
     for p in sorted(Path(directory).iterdir(),key=lambda f:({'recovery':1,'install':2,'files':3,'fileview':4,'fileops':5,'filecopy':6,'guidemo':7,'notes':8,'notesmenu':9,'pg':10,'reboot':11,'shutdown':12}.get(f.name,0),f.name in ('desk','paint'),f.name in extra,f.name)):
-        if not p.is_file():continue
+        if not p.is_file() or p.name in EXTRAS:continue
         b=p.read_bytes()
         if b[:3]!=b'GBX':continue
         if b[3]==5:
@@ -33,7 +48,7 @@ def plan(directory):
             assert int.from_bytes(b[4:6],'little')==len(b)-8
         assert 1<=len(p.name.encode('ascii'))<=11
         apps.append((p.name,b))
-    assert apps and len(apps)<=255
+    assert apps and len(apps)<=FACTORY_MAX,f'{len(apps)} factory programs, at most {FACTORY_MAX} have an ID'
     pos=32768+8+20*len(apps)
     records=[];payload=bytearray();manifest=[]
     for name,b in apps:

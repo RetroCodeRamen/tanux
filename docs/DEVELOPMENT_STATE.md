@@ -8,7 +8,7 @@
 - **Game Boy edition, new in 0.7.4.3:** `TanuX` in the welcome line and the editor title; shared limit names (C-044), one set of `open` flags (C-019) and GBUI geometry from `gfx_area` (C-051) in the sources, with no change in behaviour intended.
 - **PC edition:** BIOS floppy boot into protected mode, ring-3 processes, preemptive scheduling, signals and jobs, the RAM disk with `/etc` configuration, the shared G-Shell, command-line programs and desktop programs built unchanged from `c_sdk/`, 640 × 480 graphics and a PS/2 mouse. Files are in RAM while it runs and are saved to the boot floppy at a clean shutdown. Verified in QEMU; the last ThinkPad 380ED confirmation is P4b3c. The kernel has 520 bytes left in its load window at P4f3.
 - **How work flows:** each edition is built step by step against the [contract](contract/CONTRACT.md); every step has an independent review and a focused test gate, and the two development lines are integrated into `main` after a combined gate.
-- **Known limits:** the Game Boy factory program namespace is full at 69 programs (owner decision pending before new programs), G-Shell has only 96 bytes free in its bank, and physical validation of the current builds is pending.
+- **Known limits:** the Game Boy ROM takes at most 69 programs; it holds 56, so 13 more fit (13 SDK examples left the ROM, contract C-057), a save from a build with other factory program IDs is refused at boot (layout stamp, [GBUFS](GBUFS.md#volume-header)), so saves made before this step no longer work, G-Shell has only 96 bytes free in its bank, and physical validation of the current builds is pending.
 
 ## History
 

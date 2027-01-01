@@ -70,6 +70,8 @@ for suffix in ('','-32k'):
             return g
         g=start();g.stop(save=True)
         data=import_file(ram.read_bytes(),'flags',program,117)    # /usr/bin
+        # cfile and cblock are not in the ROM (C-057): install the built GBX.
+        for name in ('cfile','cblock'):data=import_file(data,name,(ROOT/'apps'/name).read_bytes(),117)
         for name,body in (('text',TEXT),('other',OTHER),('bin',BINARY)):data=import_file(data,name,body)
         ram.write_bytes(data)
         g=start();state={'shell':False,'child':False}
@@ -117,7 +119,7 @@ for suffix in ('','-32k'):
         finally:
             if not saved:g.stop(save=False)
         files,_,errors=inspect(ram.read_bytes());assert not errors,errors
-        got={n:bytes(b) for n,p,b in files.values()}
+        got={n:bytes(b) for n,p,b in files.values() if p==4}     # /home, not the installed programs
         assert got['cfile.bin']==b'A\0B' and got['cblock']==bytes(i&255 for i in range(600))
         assert got['typed']==b'ab\n' and got['made']==b'hi' and 'none' not in got
         print('PASS: C-019c host-C open flags (1 refused, 5 and 6 create), cfile, cblock and capture files,'

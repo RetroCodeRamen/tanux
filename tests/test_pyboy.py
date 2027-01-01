@@ -3,6 +3,7 @@ from tools.version import VERSION as _TV, BANNER as _TB
 from tests.proctable_view import pyboy_table
 from kernel.state import BACKGROUND_ACTIVE
 from tools.capture_screenshots import boot_recovery
+from tools.save_tool import import_file
 from pathlib import Path
 import shutil,tempfile
 from pyboy import PyBoy
@@ -35,7 +36,10 @@ def shell_has(g,text):
 with tempfile.TemporaryDirectory() as td:
  rom=Path(td)/'test.gbc'
  shutil.copyfile(P/'dist'/('gbunix-'+_TV+'.gbc'),rom)
- shutil.copyfile(P/'dist'/('gbunix-'+_TV+'-demo.sav'),str(rom)+'.ram')
+ # These four are not in the ROM (C-057): install the built GBX files in /usr/bin.
+ save=(P/'dist'/('gbunix-'+_TV+'-demo.sav')).read_bytes()
+ for name in ('sddata','termdemo','sdstream','sdfmt'):save=import_file(save,name,(P/'apps'/name).read_bytes(),117)
+ Path(str(rom)+'.ram').write_bytes(save)
  g=PyBoy(str(rom),window='null',cgb=True,sound_emulated=False)
  try:
   g.set_emulation_speed(0);boot_recovery(g)

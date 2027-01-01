@@ -63,7 +63,7 @@ Test: `tests/test_gsh_started_pyboy.py` (both profiles; profile `jobs`). It reco
 
 ## The pager `pg` (0.7.5 step, contract C-054b)
 
-Owner parity plan (AJ, 2026-12-24): the PC has a pager, `pg`, and the Game Boy gets the same name as a shared program, `c_sdk/sdcc/pg.c`. It is userspace only: there is no kernel, ABI, GBX, GBUFS, ring or save change. It is the 67th factory program, appended after `notesmenu` (`kernel/rompack.py`), so every earlier factory ID stays put. Its overlay visibility flag is spill byte BDD9 (index 130), inside the spill range that is already reserved.
+Owner parity plan (AJ, 2026-12-24): the PC has a pager, `pg`, and the Game Boy gets the same name as a shared program, `c_sdk/sdcc/pg.c`. It is userspace only: there is no kernel, ABI, GBX, GBUFS, ring or save change. It follows `notesmenu` in the ROM (`kernel/rompack.py`).
 
 - **Why full screen, not console output.** The G-Shell console keeps 32 rows, and its output cannot be redrawn or erased. A pager has to page back and replace its status line, so `pg` uses the terminal subset in `gbunix.h` (`gb_clear`, `gb_cell`, `gb_refresh`, `gb_key`), as the editor does. When `pg` exits, the kernel gives the console back to G-Shell, which redraws its ring.
 - **Layout.** The text rows are `gb_console_size(GB_CONSOLE_ROWS) - 1` (17), and the width is `gb_console_size(GB_CONSOLE_COLS)` (20). The status line is on the last row in reverse video: `--More--` or `(END)`. A screen line ends at a line feed or after the width; a character in cell 21 starts the next screen line, so a line exactly 20 characters long takes one row. `cat -v`'s rule (C-041) turns non-printable bytes into dots, except that a tab shows as one space.

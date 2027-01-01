@@ -81,9 +81,12 @@ Reserved bytes must not be interpreted as free file space. Some reset routines c
 | 04 | Native application in-flight marker (A5 while active) |
 | 05 | Boot in-progress marker (A5 until normal boot completes) |
 | 06 | Detected block capacity plus one; zero encodes the full 240-block profile |
-| 07–0F | Reserved by this format |
+| 07–08 | Layout stamp, little-endian, never zero: the immutable IDs of the ROM that made the save |
+| 09–0F | Reserved by this format |
 
-The first four bytes of a valid initialized v10 volume are `47 42 55 0A`. The kernel initializes the metadata bank when the three-byte GBU signature is absent. If the signature is present but the version differs, it halts with an old-save warning without modifying the volume. A missing/damaged signature is not a safe way to detect corruption: preserve the original image and inspect it offline before booting it.
+A save refers to ROM nodes and factory programs by ID (parents, covers, overlay flags). The layout stamp is a 16-bit hash (SHA-256, reduced) of the names, parents and kinds of the ROM nodes and the names of the factory programs, in ID order. Adding, removing, renaming or reordering one changes it; a new version of a program does not. `layout_stamp` in `kernel/rompack.py` and `tools/save_tool.py` compute it. Saves made before the stamp have zero there. Two different layouts share a stamp with a chance of 1 in 65,535.
+
+The first four bytes of a valid initialized v10 volume are `47 42 55 0A`. The kernel initializes the metadata bank when the three-byte GBU signature is absent. If the signature is present but the version, the capacity or the layout stamp differs, it halts with an old-save warning without modifying the volume. A missing/damaged signature is not a safe way to detect corruption: preserve the original image and inspect it offline before booting it.
 
 Application/boot markers support entry into factory recovery after an interrupted run; they are not ordinary file-transaction markers.
 
@@ -277,7 +280,7 @@ python3 -m tools.save_tool migrate-v9 old.sav converted.sav
 python3 -m tools.save_tool migrate-v8 old.sav converted.sav
 ```
 
-The import and migration commands create new output files exclusively; they do not overwrite the input or an existing output. The normal importer targets /home; --local-bin creates ordinary /usr/local/bin directories if missing and installs there on a new image. --bin retains legacy /usr/bin behavior. Migration converts intact ordinary v8/v9 volumes into v10, remapping legacy parent IDs for v8 and compacting small chains. Pending recovery, cover/history revisions and corrupt inputs are refused. Preserve the original ROM and save for recovery. Do not manually change the format byte to force compatibility.
+The import and migration commands create new output files exclusively; they do not overwrite the input or an existing output. The normal importer targets /home; --local-bin creates ordinary /usr/local/bin directories if missing and installs there on a new image. --bin retains legacy /usr/bin behavior. Migration converts intact ordinary v8/v9 volumes into v10, remapping legacy parent IDs for v8 and compacting small chains. Pending recovery, cover/history revisions, v9 saves that hide or replace factory files, and corrupt inputs are refused. Every command except migration refuses a v10 save whose layout stamp does not match the ROM. Preserve the original ROM and save for recovery. Do not manually change the format byte to force compatibility.
 
 The checker is not a standalone filesystem driver independent of the GB/UNIX release yet. Its current implementation loads the matching ROM to interpret immutable records. A desktop image editor, extractor, independent formatter and repair utility are possible future tools.
 

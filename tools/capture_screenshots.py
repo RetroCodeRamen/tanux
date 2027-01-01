@@ -136,7 +136,9 @@ def main():
     with tempfile.TemporaryDirectory() as td:
         work=Path(td)/'capture.gbc'
         shutil.copyfile(rom,work)
-        shutil.copyfile(save,str(work)+'.ram')
+        # termdemo is an SDK example outside the ROM (C-057): install it in the copy.
+        from tools.save_tool import import_local_bin
+        Path(str(work)+'.ram').write_bytes(import_local_bin(save.read_bytes(),'termdemo',(ROOT/'apps/termdemo').read_bytes()))
         g=PyBoy(str(work),window='null',cgb=True,sound_emulated=False)
         try:
             g.set_emulation_speed(0)

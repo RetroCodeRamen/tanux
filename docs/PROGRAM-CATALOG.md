@@ -1,18 +1,16 @@
-# Factory program catalog — v0.7.4
+# Factory program catalog
 
-All 69 GBX files are provided at /usr/bin through GBUFS; writable shadows take precedence. Original files remain visible at /rom/usr/bin. Sizes include the 16-byte GBX5 header and stored relocation records (these records do not occupy executable WRAM). The catalog is derived from the actual tracked binaries; no separate installation is needed. GBX6 segmented images use relocatable extents and schedule as one process; legacy fixed multi-bank images and prelinked pairs require standalone recovery. Single-bank flag 3 can attach as foreground in an existing group; ordinary background spawn accepts flags 0/1 only. Internal diagnostic helpers are not standalone user commands. See [manual](USER-MANUAL.md) and [ABI](ABI.md).
+The programs in the ROM are listed first. The SDK examples are built with the system but are not in the ROM (contract C-057); see [SDK examples](#sdk-examples-not-in-the-rom). `python -m tools.verify_reference` checks both lists against the build recipes and prints the current counts and the free program IDs.
+
+The GBX files in the ROM are provided at /usr/bin through GBUFS; writable shadows take precedence. Original files remain visible at /rom/usr/bin. Sizes include the 16-byte GBX5 header and stored relocation records (these records do not occupy executable WRAM). The catalog is derived from the actual tracked binaries; no separate installation is needed. GBX6 segmented images use relocatable extents and schedule as one process; legacy fixed multi-bank images and prelinked pairs require standalone recovery. Single-bank flag 3 can attach as foreground in an existing group; ordinary background spawn accepts flags 0/1 only. Internal diagnostic helpers are not standalone user commands. See [manual](USER-MANUAL.md) and [ABI](ABI.md).
+
+## Programs in the ROM
 
 | Name | Purpose | GBX bytes | Code banks | Header mode |
 |---|---|---:|---:|---|
-| allocdemo | Standalone bump allocator demonstration | 52 | 1 | Normal |
 | args | Argument demo (experimental host C) | 21 | 1 | Normal |
-| bankdemo | Banked workspace demo | 121 | 1 | Normal |
 | basename | Path basename | 1,674 | 1 | Normal |
-| bigdemo | Large banked image demonstration | 644 | 1 | Normal |
 | capture | Console-to-file capture | 2,974 | 1 | Normal |
-| cbank | Multi-bank C demonstration | 2,569 | 3 | Segmented |
-| cblock | Block I/O demonstration | 2,965 | 1 | Normal |
-| cfile | File I/O demonstration | 2,715 | 1 | Normal |
 | chello | Hello world, host C subset | 785 | 1 | Normal |
 | cmp | Binary comparison | 3,747 | 1 | Normal |
 | diagdisk | Internal diagnostic orchestration | 1,863 | 1 | Compact |
@@ -30,32 +28,25 @@ All 69 GBX files are provided at /usr/bin through GBUFS; writable shadows take p
 | notes | Graphical text editor (GBUI window, text area, character picker) | 4,647 | 1 | Compact |
 | notesmenu | Internal Notes helper: File menu and Discard changes? dialog | 2,005 | 1 | Compact |
 | false | Return failure | 43 | 1 | Normal |
-| fardemo | Far-call demonstration | 211 | 3 | Segmented |
-| filedemo | Native file example | 101 | 1 | Normal |
-| fmtdemo | Formatting example | 3,613 | 1 | Normal |
+| fardemo | Far-call demonstration; the only segmented program in the ROM (kernel loader regression) | 211 | 3 | Segmented |
 | gbtop | Task manager and launcher | 4,571 | 1 | Group leader |
 | grep | Literal text search | 3,003 | 1 | Normal |
 | gsh | Independent G-Shell with user-first PATH; `cat` runs `/usr/bin/cat -v` (whole file); title shows the CWD; `ls` runs `/usr/bin/ls` (no built-in) | 4,628 | 1 | Group leader |
 | head | First N lines | 3,635 | 1 | Normal |
 | hello | Native hello world | 41 | 1 | Normal |
 | hwtest | Integrated hardware self-test | 4,312 | 1 | Group leader |
-| procdemo | Relocatable runtime IPC demonstration | 408 | 1 | Group leader |
+| procdemo | Relocatable runtime IPC demonstration (scheduler and message regression) | 408 | 1 | Group leader |
 | readline | Interactive input example | 1,208 | 1 | Normal |
 | sdargs | SDCC arguments example | 608 | 1 | Compact |
 | sdcmp | SDCC binary comparison | 2,271 | 1 | Compact |
 | sdcp | Copy file to new destination | 1,939 | 1 | Compact |
-| sddata | Initialized data example | 93 | 1 | Compact |
-| sdfmt | SDCC formatting example | 1,329 | 1 | Compact |
 | sdhello | SDCC hello world | 99 | 1 | Compact |
-| sdstream | SDCC streams example | 3,142 | 1 | Compact |
 | sduniq | SDCC adjacent-line utility | 2,425 | 1 | Compact |
 | sdwc | SDCC word count | 2,202 | 1 | Compact |
 | storcheck | Storage trace | 3,969 | 1 | Group leader |
-| streamdemo | C streams example | 4,062 | 1 | Normal |
 | strings | Printable text runs | 2,707 | 1 | Normal |
 | sum | Rotating checksum | 3,090 | 1 | Compact |
 | tail | Last N lines | 4,228 | 1 | Normal |
-| termdemo | Full-screen terminal example | 921 | 1 | Compact |
 | topworker | Explicitly launched cooperative diagnostic workload (never started by GBTop) | 1,318 | 1 | Compact |
 | tracepool | Internal full-pool diagnostic helper | 1,956 | 1 | Compact |
 | true | Return success | 41 | 1 | Normal |
@@ -73,3 +64,40 @@ All 69 GBX files are provided at /usr/bin through GBUFS; writable shadows take p
 | wc | Line, word and byte count | 3,434 | 1 | Normal |
 | install | Validate and atomically publish a staged component | 2,621 | 1 | Compact |
 | recovery | Native factory repair, bounded file editing, diagnostics, reboot and full reset | 3,420 | 1 | Compact |
+
+## Room for new programs
+
+File IDs are one byte. 112 writable records, 64 ROM nodes, the factory programs and 9 `/rom` aliases must all stay below ROOT (255), so the ROM takes at most **69 programs** (`FACTORY_MAX` in `kernel/rompack.py`; `kernel/build.py` checks the same limit).
+
+| | Before the examples left (69 programs) | Just after (56 programs) |
+|---|---:|---:|
+| Free program IDs | 0 | 13 |
+| Program archive in the 256 KiB ROM (index and files) | 142,173 bytes | 119,586 bytes |
+| Unused archive space | 68,035 bytes | 90,622 bytes |
+| Free kernel ROM, fixed + mapped | 825 + 88 bytes | 812 + 88 bytes |
+
+The fixed ROM figure includes 26 bytes for the check that refuses a save made with other program IDs ([GBUFS](GBUFS.md#volume-header)). Any change to this program list makes older saves unusable.
+
+Both cartridge profiles (32K and 128K save) carry the same programs. No program changed, so every program needs the same memory as before.
+
+## SDK examples (not in the ROM)
+
+These programs only demonstrate the SDK. Every build still writes them to `apps/`, and their source stays in `c_sdk/`. Without an installed copy the name prints `Command not found`. To use one, install its GBX file ([manual, section 8](USER-MANUAL.md#8-installing-and-updating-programs)). They are meant for a later extras package.
+
+| Name | Purpose | GBX bytes | Code banks | Header mode |
+|---|---|---:|---:|---|
+| allocdemo | Standalone bump allocator demonstration | 52 | 1 | Normal |
+| bankdemo | Banked workspace demo | 121 | 1 | Normal |
+| bigdemo | Large banked image demonstration | 644 | 1 | Normal |
+| cbank | Multi-bank C demonstration | 2,569 | 3 | Segmented |
+| cblock | Block I/O demonstration | 2,965 | 1 | Normal |
+| cfile | File I/O demonstration | 2,715 | 1 | Normal |
+| filedemo | Native file example | 101 | 1 | Normal |
+| fmtdemo | Formatting example | 3,613 | 1 | Normal |
+| sddata | Initialized data example | 93 | 1 | Compact |
+| sdfmt | SDCC formatting example | 1,329 | 1 | Compact |
+| sdstream | SDCC streams example | 3,142 | 1 | Compact |
+| streamdemo | C streams example | 4,062 | 1 | Normal |
+| termdemo | Full-screen terminal example | 921 | 1 | Compact |
+
+`fardemo` and `procdemo` are demonstrations too, but they stay in the ROM: `fardemo` is the only program that tests loading a segmented (GBX6) file from ROM, and `procdemo` tests a cooperating process pair from an empty save.
