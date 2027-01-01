@@ -30,18 +30,21 @@ TanuX (formerly GB/UNIX) has two editions, Game Boy Color and PC, with one share
 
 | 0.7.4.3 | ["Desk on the PC": 640 × 480 graphics, PS/2 mouse, GBUI, Desk, Files, Notes and Paint on the PC (P4f3); files saved to the floppy at shutdown; pipes](RELEASE-NOTES-0.7.4.3.md) | Released 2026-12-26 |
 
-## Current target: 0.7.4.4
+| 0.7.4.4 | [Safe hardware checks and Game Boy program space](RELEASE-NOTES-0.7.4.4.md) | Released 2027-01-01 |
 
-Both editions in step: PC job control and the parity sweep. See the parity plan below.
+## Current target: 0.7.4.5
+
+Next up are PC application coverage and process exchange tests. See the parity plan below.
 
 ## Parity plan (owner, 2026-12-24)
 
-The Game Boy pauses new features after its parity steps while the PC catches up; then both editions move in step, so one version number means the same thing on each. See the [parity table](PLATFORM-PARITY.md).
+Both editions develop in parallel and qualify together. See the [parity table](PLATFORM-PARITY.md).
 
 | Target | Scope | Status |
 |---|---|---|
 | 0.7.4.3 | PC graphics (640 × 480, Game Boy desktop at 3×), PS/2 mouse, GBUI and **Desk on the PC**; files saved to the floppy at shutdown; Paint, Notes, Files and pipes. Owner goal: a desktop on the PC by 2026-12-31 | Released 2026-12-26 |
-| 0.7.4.4 (provisional) | PC mailbox calls and Ctrl+C, the parity sweep; Game Boy room for new built-in programs | Planned |
+| 0.7.4.4 | Hardware-check file protection, PC mailbox calls and foreground interrupts, Game Boy ROM space | Released 2027-01-01 |
+| 0.7.4.5 | PC program coverage, loader limits and process exchange | Planned |
 | 0.7.5 | Milestone below; Game Boy file and script utilities once the hold lifts; then the PC serial console and `hwinfo` as sub-releases | Planned |
 
 ## Planned direction (agreed after v0.7.1)
