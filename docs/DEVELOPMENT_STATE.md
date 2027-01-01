@@ -1,6 +1,6 @@
 # TanuX development state
 
-## Current (2026-12-26)
+## Current (2027-01-01)
 
 - **Released:** TanuX **0.7.4.4** "Safe hardware checks" (2027-01-01): Game Boy Color alpha plus the PC floppy image at milestone P4f3. See the [release notes](RELEASE-NOTES-0.7.4.4.md) and [qualification](QUALIFICATION-0.7.4.4.md).
 - **In development:** `main` becomes `0.7.4.5+dev` (`VERSION`) after the tag. Both editions share one version number; the PC also names its own milestone in `x86/MILESTONE`.
